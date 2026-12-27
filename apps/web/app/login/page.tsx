@@ -48,6 +48,21 @@ export default function LoginPage() {
               <div className="grid gap-1.5"><Label htmlFor="password">Password</Label><Input id="password" type="password" required minLength={6} autoComplete={mode === "login" ? "current-password" : "new-password"} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
               {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
               <Button type="submit" size="lg" className="h-10" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}</Button>
+              <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">Demo account (veg, no peanuts)</span>
+                  <button
+                    type="button"
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                    onClick={() => { setMode("login"); setErr(""); setF({ name: "", email: "demo@twiggy.app", password: "TwiggyDemo123!" }); }}
+                  >
+                    Fill demo
+                  </button>
+                </div>
+                <div className="mt-1 font-mono text-[11px]">
+                  demo@twiggy.app · TwiggyDemo123!
+                </div>
+              </div>
             </form>
           </CardContent>
         </Card>

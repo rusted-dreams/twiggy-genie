@@ -138,6 +138,26 @@ export function createEvalUser(input: unknown): { token: string; user: User } {
   return { token: issueToken(user.id, 'eval', 7 * DAY), user };
 }
 
+export const DEMO_EMAIL = (process.env.DEMO_EMAIL ?? 'demo@twiggy.app').trim().toLowerCase();
+export const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? 'TwiggyDemo123!';
+
+/** Idempotently create a demo account for hackathon testers on startup without touching existing data. */
+export async function ensureDemoUser(): Promise<boolean> {
+  if (process.env.DISABLE_DEMO_USER === '1') return false;
+  if (getDb().prepare('SELECT 1 FROM users WHERE email = ?').get(DEMO_EMAIL)) return false;
+  insertUser({
+    email: DEMO_EMAIL,
+    password_hash: await hashPassword(DEMO_PASSWORD),
+    name: 'Demo User',
+    city: 'Bengaluru',
+    address_text: '100ft Rd, Indiranagar, Bengaluru',
+    diet: 'veg',
+    allergens: ['peanut'],
+    budget: 500,
+  });
+  return true;
+}
+
 export function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
   const r = schema.safeParse(input);
   if (!r.success) throw new AppError('VALIDATION_ERROR', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));

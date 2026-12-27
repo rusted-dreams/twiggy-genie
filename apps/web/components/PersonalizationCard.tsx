@@ -37,7 +37,7 @@ export function PersonalizationCard() {
   }
   const on = v?.enabled ?? false;
   return (
-    <Card className="mt-6" data-testid="personalization-card">
+    <Card className="h-full" data-testid="personalization-card">
       <CardHeader>
         <CardTitle className="text-lg">What Genie learned</CardTitle>
         <CardDescription>Your usual price range for each kind of food, from limits you state and what you order. A limit you state in a request always wins.</CardDescription>

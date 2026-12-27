@@ -76,7 +76,10 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [conflict, setConflict] = useState<{ dish: DishRef; qty: number; message: string } | null>(null);
   const authed = pathname !== "/login" && !pathname.startsWith("/group/");
 
-  const unauth = () => { window.location.assign("/login"); };
+  const unauth = () => {
+    if (window.location.pathname === "/login" || window.location.pathname.startsWith("/group/")) return;
+    window.location.assign("/login");
+  };
   const refetchCart = useCallback(async () => {
     setCartLoading(true);
     try {
@@ -108,8 +111,12 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     }
     return n;
   }, [messages]);
-  const firstSig = useRef(true);
-  useEffect(() => { if (firstSig.current) { firstSig.current = false; return; } refetchCart(); refetchOrders(); }, [cartSig, refetchCart, refetchOrders]);
+  const prevCartSig = useRef(cartSig);
+  useEffect(() => {
+    if (prevCartSig.current === cartSig) return;
+    prevCartSig.current = cartSig;
+    if (authed) { refetchCart(); refetchOrders(); }
+  }, [authed, cartSig, refetchCart, refetchOrders]);
 
   const busy = status === "submitted" || status === "streaming";
   const send = useCallback((text: string, confirm?: ConfirmPayload) => {

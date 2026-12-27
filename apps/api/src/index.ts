@@ -2,11 +2,13 @@ import { createApp } from './app.js';
 import { getDb } from './db/connection.js';
 import { seed } from './db/seed.js';
 import { startScheduler } from './partner/scheduler.js';
+import { ensureDemoUser } from './services/auth.js';
 import { startSimulator } from './simulator.js';
 
 const db = getDb();
 const n = (db.prepare('SELECT COUNT(*) n FROM restaurants').get() as { n: number }).n;
 if (n === 0) console.log('empty database, seeding', seed(db));
+ensureDemoUser().then((created) => { if (created) console.log('[auth] created demo account'); }).catch((e) => console.error('[auth] demo user setup failed', e));
 
 startSimulator();
 const port = Number(process.env.PORT ?? 4000);

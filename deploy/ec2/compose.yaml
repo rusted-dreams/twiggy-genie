@@ -37,6 +37,7 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       TWIGGY_API_URL: http://api:4000
+      PUBLIC_API_URL: https://${API_HOST:?set API_HOST}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-3.5-flash-lite}
       INSECURE_COOKIES: "0"

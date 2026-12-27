@@ -9,5 +9,7 @@ export default async function ProfilePage() {
   const res = await twiggyFetch("/api/me").catch(() => null);
   if (!res || !res.ok) redirect("/login");
   const me = await res.json();
-  return <ProfileForm initial={me.user ?? me} />;
+  const rawApi = process.env.PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || (process.env.TWIGGY_API_URL?.startsWith("https://") ? process.env.TWIGGY_API_URL : "http://localhost:4000");
+  const mcpEndpoint = `${rawApi.replace(/\/$/, "")}/mcp`;
+  return <ProfileForm initial={me.user ?? me} mcpEndpoint={mcpEndpoint} />;
 }

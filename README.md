@@ -6,6 +6,7 @@ Twiggy is a food-ordering backend with a remote **MCP server**. Genie is a web a
 - Genie web app: https://twiggy.shubhomkar.com
 - Twiggy API: https://twiggy-api.shubhomkar.com
 - Remote MCP endpoint: `https://twiggy-api.shubhomkar.com/mcp`
+- Demo account (veg, no peanuts, ₹500 budget): `demo@twiggy.app` / `TwiggyDemo123!` *(configurable via `DEMO_EMAIL` / `DEMO_PASSWORD`, or disable with `DISABLE_DEMO_USER=1`)*
 
 An interactive version of the diagrams is in `architecture.html` (also published as the "Twiggy architecture" artifact). The long form is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -55,6 +56,32 @@ cd ../web && npm install && npm run dev -- -p 3000       # needs apps/web/.env.l
 `apps/web/.env.local` needs `TWIGGY_API_URL`, `OPENROUTER_API_KEY`, and optionally `OPENROUTER_MODEL` (default `google/gemini-3.5-flash-lite`). Add `INSECURE_COOKIES=1` when serving over plain http.
 
 ## For graders: call the MCP server
+
+**Connect your own account (2 steps):** Sign in at https://twiggy.shubhomkar.com, open `/profile`, click **Generate MCP token**, and copy the one-line command (or setup prompt) into your AI agent:
+
+```bash
+# Claude Code (auto-configures MCP in one command)
+claude mcp add --transport http twiggy https://twiggy-api.shubhomkar.com/mcp \
+  --header "Authorization: Bearer <YOUR_TOKEN>"
+```
+
+Or paste this into any AI coding agent to configure it automatically:
+> Add the Twiggy MCP server ("twiggy") using Streamable HTTP at `https://twiggy-api.shubhomkar.com/mcp` with header `"Authorization: Bearer <YOUR_TOKEN>"`.
+
+Manual JSON config (Cursor / Claude Desktop):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-api.shubhomkar.com/mcp",
+      "headers": { "Authorization": "Bearer <YOUR_TOKEN>" }
+    }
+  }
+}
+```
+
+**Mint a fresh test user token (automated tests / CLI):**
 
 ```bash
 API=https://twiggy-api.shubhomkar.com   # or http://localhost:4000 locally
