@@ -8,9 +8,12 @@ x-defaults: &defaults
 services:
   api:
     <<: *defaults
-    image: ghcr.io/rusted-dreams/twiggy-api:${TAG:?set TAG}
+    build:
+      context: ${REPO_DIR:-/home/ubuntu/twiggy-genie}
+      dockerfile: apps/api/Dockerfile
     environment:
       DB_PATH: /data/twiggy.db
+      DATA_DIR: /app/data
       WEB_ORIGIN: https://${WEB_HOST:?set WEB_HOST}
       ADMIN_SECRET: ${ADMIN_SECRET:?set ADMIN_SECRET}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
@@ -26,13 +29,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+
   web:
     <<: *defaults
-    image: ghcr.io/rusted-dreams/twiggy-web:${TAG:?set TAG}
+    build:
+      context: ${REPO_DIR:-/home/ubuntu/twiggy-genie}
+      dockerfile: apps/web/Dockerfile
     environment:
       TWIGGY_API_URL: http://api:4000
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
-      OPENROUTER_MODEL: google/gemini-3.5-flash-lite
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-3.5-flash-lite}
       INSECURE_COOKIES: "0"
     depends_on:
       api: { condition: service_healthy }
@@ -41,6 +47,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+
   caddy:
     <<: *defaults
     image: caddy:2-alpine
@@ -52,6 +59,9 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
       - caddy_config:/config
+    depends_on:
+      - api
+      - web
 
 volumes:
   sqlite:
