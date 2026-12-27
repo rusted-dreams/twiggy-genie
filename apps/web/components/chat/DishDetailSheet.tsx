@@ -50,7 +50,7 @@ export function DishDetailSheet() {
   const live = d && m?.dishes.find((x) => x.id === d.id);
   const dish = d ? { ...d, ...(live ? { safe_for_you: live.safe_for_you, blocked_reason: live.blocked_reason, restaurant_open: live.restaurant_open } : {}) } : null;
   const r = m?.restaurant;
-  const side = g.isDesktop ? "left" : "bottom";
+  const side = g.isDesktop ? "right" : "bottom";
   const v = dish ? parseVariant(dish.name) : null;
   return (
     <Sheet open={!!g.detail} onOpenChange={(o) => { if (!o) g.closeDish(); }}>
