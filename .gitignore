@@ -1,0 +1,21 @@
+# secrets
+.env
+.env.*
+!.env.example
+# dependencies and build output
+node_modules/
+.next/
+.next-verify/
+dist/
+*.tsbuildinfo
+# local databases
+*.db
+*.db-shm
+*.db-wal
+# OS / editor
+.DS_Store
+# local-only reference material
+twiggy_genie_v1/
+ragi3.md
+# eval run logs (reports in evals/results are kept)
+evals/results/dry/

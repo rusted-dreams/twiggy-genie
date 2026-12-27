@@ -1,0 +1,38 @@
+# Whole stack: Qdrant + API (MCP at :4000/mcp) + Genie web (:3000).
+#   docker compose --env-file apps/.env up --build
+# apps/.env must hold OPENROUTER_API_KEY. ADMIN_SECRET is optional but keeps partner keys stable.
+services:
+  qdrant:
+    image: qdrant/qdrant
+    volumes: [twiggy_qdrant:/qdrant/storage]
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on: [qdrant]
+    ports: ["${API_PORT:-4000}:4000"]
+    volumes: [twiggy_data:/data]          # SQLite lives here; run ONE api instance
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in apps/.env}
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
+      QDRANT_URL: http://qdrant:6333
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+      SIM_SPEED: ${SIM_SPEED:-60}
+      INDEX_SYNC_INTERVAL_MS: 300000      # also builds the index on first start
+      PERSONALIZATION_STRETCH: off        # +10% stretch picks flag: OFF by default
+    restart: unless-stopped
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    depends_on: [api]
+    ports: ["${WEB_PORT:-3000}:3000"]
+    environment:
+      TWIGGY_API_URL: http://api:4000
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-3.5-flash-lite}
+      INSECURE_COOKIES: "1"               # plain http on localhost; remove behind HTTPS
+    restart: unless-stopped
+
+volumes:
+  twiggy_qdrant:
+  twiggy_data:

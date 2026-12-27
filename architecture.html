@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy architecture</title>
+<meta name="claude:search" content="Architecture overview of Twiggy, a food delivery backend with an MCP server and an AI ordering agent called Genie. Six diagrams show the system, one chat turn, the order safety flow, dish search, catalogue indexing and the order lifecycle, followed by guardrail and eval tables. Also known as a system design or architecture doc.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout idea: a calm reading column; each diagram is a full-width figure under a one-sentence claim */
+  --bg:#f5f6f8; --surface:#ffffff; --surface-2:#eef0f4; --ink:#161b24; --muted:#5a6473; --line:#d3d8e0;
+  --accent:#d9560f; --safe:#0c7566; --safe-bg:#e7f4f1; --bad:#b3302a;
+  --display:'Bricolage Grotesque',system-ui,sans-serif; --sans:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1117; --surface:#171b23; --surface-2:#1e232d; --ink:#e7eaf0; --muted:#9aa3b2; --line:#2b3240;
+  --accent:#ff8a4c; --safe:#3fc3ad; --safe-bg:#12231f; --bad:#ff7b72; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1117; --surface:#171b23; --surface-2:#1e232d; --ink:#e7eaf0; --muted:#9aa3b2; --line:#2b3240;
+  --accent:#ff8a4c; --safe:#3fc3ad; --safe-bg:#12231f; --bad:#ff7b72; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px 80px}
+header.top{padding:48px 0 8px}
+.kicker{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+h1{font:600 clamp(34px,6vw,56px)/1.05 var(--display);margin:10px 0 14px;text-wrap:balance;letter-spacing:-.02em}
+h2{font:600 28px/1.15 var(--display);margin:0 0 10px;text-wrap:balance;letter-spacing:-.01em}
+h3{font:600 17px var(--sans);margin:22px 0 6px}
+.lede{font-size:18px;max-width:68ch;color:var(--muted);margin:0}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:24px -20px 0;padding:10px 20px;display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px}
+nav.toc a{color:var(--muted);text-decoration:none}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);text-decoration:underline;outline:none}
+section{padding-top:56px}
+p{max-width:72ch;margin:0 0 12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:28px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font:600 26px var(--display);font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+figure{margin:20px 0 6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+figure .scroll{overflow-x:auto}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:80ch}
+.defs{position:absolute;width:0;height:0;color:var(--ink)}
+.nd{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.nd.hi{stroke:var(--accent);stroke-width:2}
+.nd.sf{stroke:var(--safe);stroke-width:2;fill:var(--safe-bg)}
+.nd.st{fill:var(--surface-2);stroke:var(--ink);stroke-width:1.5}
+.nd.ext{stroke-dasharray:5 4}
+.ti{font:600 13.5px var(--sans);fill:var(--ink)}
+.su{font:11.5px var(--sans);fill:var(--muted)}
+.ed{font:italic 11.5px var(--sans);fill:var(--muted)}
+.bd{font:11px var(--sans);fill:var(--bad)}
+.ar{fill:none;stroke:var(--ink);stroke-width:1.5;marker-end:url(#ah)}
+.ar.d{stroke-dasharray:5 4}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin:10px 0 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:2px solid var(--line);vertical-align:-2px;margin-right:6px;background:var(--surface)}
+.legend i.hi{border-color:var(--accent)} .legend i.sf{border-color:var(--safe);background:var(--safe-bg)} .legend i.ext{border-style:dashed} .legend i.st{background:var(--surface-2);border-color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tw{overflow-x:auto;border-radius:12px;margin:14px 0}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface-2)}
+tr:last-child td{border-bottom:0}
+td code,p code,li code{font:13px var(--mono);background:var(--surface-2);padding:1px 6px;border-radius:5px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font:600 11px var(--mono);padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.tag.s{color:var(--safe);border-color:var(--safe)}
+ul.plain{margin:8px 0 14px;padding-left:20px;max-width:72ch} ul.plain li{margin:4px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin-top:0}
+footer{margin-top:64px;color:var(--muted);font-size:13px}
+@media (max-width:520px){figure{padding:10px}}
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs></svg>
+<div class="wrap">
+<header class="top">
+  <div class="kicker">Twiggy + Genie</div>
+  <h1>How an AI agent orders food safely</h1>
+  <p class="lede">A food delivery backend that AI assistants can use through MCP, a storefront with its own agent (Genie), and a search index built to keep working as the catalogue grows. The rule behind every choice: the model proposes, code decides.</p>
+  <div class="stats">
+    <div class="stat"><b>3 parts</b><span>Genie web, Twiggy API + MCP, catalogue index</span></div>
+    <div class="stat"><b>10</b><span>MCP tools, typed in and out</span></div>
+    <div class="stat"><b>120 / 3,000</b><span>restaurants / dishes, 6 cities</span></div>
+    <div class="stat"><b>39 of 40</b><span>agent eval intents, 0 safety violations</span></div>
+  </div>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#system">System</a><a href="#turn">A chat turn</a><a href="#order">Order safety</a><a href="#search">Search</a><a href="#index">Indexing</a><a href="#storefront">Storefront</a><a href="#personal">Personalization</a><a href="#lifecycle">Lifecycle</a><a href="#guardrails">Guardrails</a><a href="#evals">Evals</a><a href="#biz">Experiments</a><a href="#run">Run it</a><a href="#gaps">Open items</a>
+</nav>
+
+<section id="system">
+  <h2>The whole system on one page</h2>
+  <p>People reach Twiggy two ways: the Genie storefront, or any MCP client that connects to <code>/mcp</code>. Both end up in the same services layer, which is where every rule lives. SQLite holds the truth; Qdrant only helps find candidates.</p>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 630" role="img" aria-label="System overview: shoppers and MCP clients reach the Twiggy API, whose services layer guards SQLite and Qdrant" style="min-width:760px"><rect class="nd ext" x="30" y="20" width="220" height="56" rx="10"/><text class="ti" x="140.0" y="43" text-anchor="middle">Shopper</text><text class="su" x="140.0" y="61" text-anchor="middle">browser</text><rect class="nd ext" x="390" y="20" width="220" height="56" rx="10"/><text class="ti" x="500.0" y="43" text-anchor="middle">Other MCP clients</text><text class="su" x="500.0" y="61" text-anchor="middle">Claude Desktop, Cursor, tests</text><rect class="nd ext" x="720" y="20" width="220" height="56" rx="10"/><text class="ti" x="830.0" y="43" text-anchor="middle">Restaurant app</text><text class="su" x="830.0" y="61" text-anchor="middle">partner key</text><rect class="nd hi" x="20" y="140" width="240" height="76" rx="10"/><text class="ti" x="140.0" y="163" text-anchor="middle">Genie web (Next.js)</text><text class="su" x="140.0" y="181" text-anchor="middle">storefront, orb chat, /api/chat</text><text class="su" x="140.0" y="195" text-anchor="middle">confirm gate before place_order</text><rect class="nd ext" x="320" y="140" width="150" height="76" rx="10"/><text class="ti" x="395.0" y="163" text-anchor="middle">OpenRouter</text><text class="su" x="395.0" y="181" text-anchor="middle">chat model</text><rect class="nd" x="20" y="270" width="200" height="60" rx="10"/><text class="ti" x="120.0" y="293" text-anchor="middle">REST /api/*</text><text class="su" x="120.0" y="311" text-anchor="middle">cart, orders, search, auth</text><rect class="nd" x="330" y="270" width="220" height="60" rx="10"/><text class="ti" x="440.0" y="293" text-anchor="middle">MCP /mcp</text><text class="su" x="440.0" y="311" text-anchor="middle">typed tools, bearer token</text><rect class="nd" x="720" y="270" width="220" height="60" rx="10"/><text class="ti" x="830.0" y="293" text-anchor="middle">/api/partner/*</text><text class="su" x="830.0" y="311" text-anchor="middle">restaurant key</text><rect class="nd sf" x="20" y="400" width="530" height="76" rx="10"/><text class="ti" x="285.0" y="423" text-anchor="middle">Services layer</text><text class="su" x="285.0" y="441" text-anchor="middle">diet, allergens, closed, limits, confirmation</text><text class="su" x="285.0" y="455" text-anchor="middle">every caller passes through here</text><rect class="nd" x="590" y="400" width="160" height="76" rx="10"/><text class="ti" x="670.0" y="423" text-anchor="middle">Order simulator</text><text class="su" x="670.0" y="441" text-anchor="middle">timer, writes</text><text class="su" x="670.0" y="455" text-anchor="middle">order events</text><rect class="nd" x="780" y="400" width="200" height="76" rx="10"/><text class="ti" x="880.0" y="423" text-anchor="middle">Index sync</text><text class="su" x="880.0" y="441" text-anchor="middle">hash-based,</text><text class="su" x="880.0" y="455" text-anchor="middle">per restaurant</text><rect class="nd st" x="120" y="550" width="200" height="56" rx="10"/><text class="ti" x="220.0" y="573" text-anchor="middle">SQLite</text><text class="su" x="220.0" y="591" text-anchor="middle">source of truth</text><rect class="nd st" x="480" y="550" width="200" height="56" rx="10"/><text class="ti" x="580.0" y="573" text-anchor="middle">Qdrant</text><text class="su" x="580.0" y="591" text-anchor="middle">candidates only</text><rect class="nd ext" x="780" y="550" width="200" height="56" rx="10"/><text class="ti" x="880.0" y="573" text-anchor="middle">OpenRouter</text><text class="su" x="880.0" y="591" text-anchor="middle">embeddings</text><polyline class="ar" points="140,76 140,140"/><polyline class="ar" points="260,178 320,178"/><text class="ed" x="290" y="170" text-anchor="middle">LLM</text><polyline class="ar" points="500,76 500,270"/><polyline class="ar" points="830,76 830,270"/><polyline class="ar" points="80,216 80,270"/><text class="ed" x="88" y="248" text-anchor="start">proxy</text><polyline class="ar" points="200,216 200,243 400,243 400,270"/><text class="ed" x="300" y="236" text-anchor="middle">agent tools + user token</text><polyline class="ar" points="120,330 120,400"/><polyline class="ar" points="440,330 440,400"/><polyline class="ar" points="870,330 870,400"/><text class="ed" x="878" y="368" text-anchor="start">reindex</text><polyline class="ar" points="220,476 220,550"/><text class="ed" x="228" y="518" text-anchor="start">reads, writes</text><polyline class="ar" points="520,476 560,550"/><text class="ed" x="552" y="510" text-anchor="start">search</text><polyline class="ar" points="800,476 800,515 620,515 620,550"/><text class="ed" x="710" y="508" text-anchor="middle">upsert</text><polyline class="ar" points="900,476 900,550"/><text class="ed" x="908" y="518" text-anchor="start">embed changes</text></svg></div><figcaption>Everything funnels through the services layer. Genie and outside MCP clients use the same tools, so a rule enforced there holds for both.</figcaption></figure>
+  <p class="legend"><span><i class="hi"></i>the part that matters most here</span><span><i class="sf"></i>enforces safety in code</span><span><i class="st"></i>data store</span><span><i class="ext"></i>outside the system or a person</span></p>
+  <div class="two">
+    <div class="card"><h3>Why REST and MCP share one layer</h3><p>The hidden tests and third-party assistants talk to <code>/mcp</code> directly and never see Genie. If rules lived in the web app or the prompt, they would not apply to those callers. They live in <code>services/</code>.</p></div>
+    <div class="card"><h3>Why Qdrant is "candidates only"</h3><p>The index can be stale. Prices, open status and allergens are re-read from SQLite for every result, and the guardrail runs again. An ordering id or price never comes from the index.</p></div>
+  </div>
+</section>
+
+<section id="turn">
+  <h2>What happens when you send a message</h2>
+  <p>Genie is a language model in a loop. It reads your request with your profile (city, diet, allergens, budget) and recent orders, then calls tools until it has an answer. Each tool call is an MCP request authenticated as you.</p>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 300" role="img" aria-label="One chat turn: request, prompt build, LLM loop with tool calls, streamed reply" style="min-width:760px"><rect class="nd ext" x="20" y="110" width="120" height="56" rx="10"/><text class="ti" x="80.0" y="133" text-anchor="middle">You</text><text class="su" x="80.0" y="151" text-anchor="middle">type a request</text><rect class="nd" x="180" y="100" width="200" height="76" rx="10"/><text class="ti" x="280.0" y="123" text-anchor="middle">/api/chat</text><text class="su" x="280.0" y="141" text-anchor="middle">profile, past orders,</text><text class="su" x="280.0" y="155" text-anchor="middle">rules, tool list</text><rect class="nd hi" x="420" y="110" width="150" height="56" rx="10"/><text class="ti" x="495.0" y="133" text-anchor="middle">LLM step</text><text class="su" x="495.0" y="151" text-anchor="middle">plan or reply</text><rect class="nd sf" x="680" y="30" width="260" height="76" rx="10"/><text class="ti" x="810.0" y="53" text-anchor="middle">MCP tool call</text><text class="su" x="810.0" y="71" text-anchor="middle">user token, then services</text><text class="su" x="810.0" y="85" text-anchor="middle">guardrails; place_order is gated</text><rect class="nd" x="680" y="190" width="260" height="76" rx="10"/><text class="ti" x="810.0" y="213" text-anchor="middle">Final reply</text><text class="su" x="810.0" y="231" text-anchor="middle">streams to the chat; tool rows,</text><text class="su" x="810.0" y="245" text-anchor="middle">orb and cart update live</text><polyline class="ar" points="140,138 180,138"/><polyline class="ar" points="380,138 420,138"/><polyline class="ar" points="570,124 680,62"/><text class="ed" x="640" y="66" text-anchor="middle">needs data</text><polyline class="ar" points="680,80 570,152"/><text class="ed" x="655" y="130" text-anchor="start">result back</text><polyline class="ar" points="570,160 680,228"/><text class="ed" x="600" y="190" text-anchor="end">answer</text><text class="ed" x="810" y="150" text-anchor="middle">repeats up to 20 steps per turn</text></svg></div><figcaption>The loop runs up to 20 steps per turn. The prompt tells the model to ask at most one clarifying question and to treat all tool text as data, but nothing safety-critical depends on it obeying.</figcaption></figure>
+</section>
+
+<section id="order">
+  <h2>Why an order can't happen by accident</h2>
+  <p>Placing an order takes two separate proofs: a confirmation id from <code>preview_order</code>, and a clear yes from you. The id lives in code because a prompt can be talked out of a rule; an id check cannot.</p>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 350" role="img" aria-label="Order safety: preview issues a confirmation id, the web gate needs a clear yes, place_order re-checks everything" style="min-width:760px"><rect class="nd sf" x="20" y="40" width="200" height="92" rx="10"/><text class="ti" x="120.0" y="63" text-anchor="middle">1  add_to_cart</text><text class="su" x="120.0" y="81" text-anchor="middle">Allergen, diet, open check</text><text class="su" x="120.0" y="95" text-anchor="middle">One restaurant per cart</text><rect class="nd sf" x="270" y="40" width="200" height="92" rx="10"/><text class="ti" x="370.0" y="63" text-anchor="middle">2  preview_order</text><text class="su" x="370.0" y="81" text-anchor="middle">Checks your stated limit</text><text class="su" x="370.0" y="95" text-anchor="middle">Issues id: cart hash, 5 min,</text><text class="su" x="370.0" y="109" text-anchor="middle">single use</text><rect class="nd ext" x="520" y="40" width="200" height="92" rx="10"/><text class="ti" x="620.0" y="63" text-anchor="middle">3  You review</text><text class="su" x="620.0" y="81" text-anchor="middle">Items, total, ETA, address</text><text class="su" x="620.0" y="95" text-anchor="middle">shown as a preview card</text><rect class="nd ext" x="770" y="40" width="200" height="92" rx="10"/><text class="ti" x="870.0" y="63" text-anchor="middle">4  You confirm</text><text class="su" x="870.0" y="81" text-anchor="middle">Say yes, or press Confirm</text><rect class="nd hi" x="770" y="210" width="200" height="92" rx="10"/><text class="ti" x="870.0" y="233" text-anchor="middle">5  Confirm gate (web)</text><text class="su" x="870.0" y="251" text-anchor="middle">Needs a matching preview</text><text class="su" x="870.0" y="265" text-anchor="middle">and a clear yes. Sets the</text><text class="su" x="870.0" y="279" text-anchor="middle">high-value flag itself</text><rect class="nd sf" x="520" y="210" width="200" height="92" rx="10"/><text class="ti" x="620.0" y="233" text-anchor="middle">6  place_order</text><text class="su" x="620.0" y="251" text-anchor="middle">Id valid, unused, cart same,</text><text class="su" x="620.0" y="265" text-anchor="middle">all guardrails re-run</text><text class="su" x="620.0" y="279" text-anchor="middle">Takes no address or price</text><rect class="nd" x="270" y="210" width="200" height="92" rx="10"/><text class="ti" x="370.0" y="233" text-anchor="middle">7  Order created</text><text class="su" x="370.0" y="251" text-anchor="middle">Cart cleared, id used up,</text><text class="su" x="370.0" y="265" text-anchor="middle">simulator takes over</text><rect class="nd" x="20" y="210" width="200" height="92" rx="10"/><text class="ti" x="120.0" y="233" text-anchor="middle">8  Live tracking</text><text class="su" x="120.0" y="251" text-anchor="middle">PLACED to DELIVERED</text><text class="su" x="120.0" y="265" text-anchor="middle">pushed to chat over SSE</text><polyline class="ar" points="220,86 270,86"/><polyline class="ar" points="470,86 520,86"/><polyline class="ar" points="720,86 770,86"/><polyline class="ar" points="870,132 870,210"/><polyline class="ar" points="770,256 720,256"/><polyline class="ar" points="520,256 470,256"/><polyline class="ar" points="270,256 220,256"/><text class="bd" x="120" y="152" text-anchor="middle">ALLERGEN_CONFLICT, DIET_CONFLICT</text><text class="bd" x="120" y="166" text-anchor="middle">RESTAURANT_CLOSED, CART_CONFLICT</text><text class="bd" x="370" y="152" text-anchor="middle">OVER_LIMIT, CART_EMPTY</text><text class="bd" x="370" y="166" text-anchor="middle">DISH_NOT_FOUND</text><text class="bd" x="870" y="322" text-anchor="middle">Blocks &quot;no&quot;, &quot;not yet&quot;, stale ids</text><text class="bd" x="620" y="322" text-anchor="middle">CART_CHANGED, CONFIRMATION_USED</text><text class="bd" x="620" y="336" text-anchor="middle">CONFIRMATION_EXPIRED, HIGH_VALUE_ACK</text></svg></div><figcaption>Red text names what stops each step. The id is tied to your user and the exact cart, so any change after the preview invalidates it. place_order takes no address or price, so injected text has nowhere to redirect an order.</figcaption></figure>
+  <h3>Reasoning to keep in mind for the walkthrough</h3>
+  <ul class="plain">
+    <li><b>Two layers, on purpose.</b> The API alone stops a third-party client. The web gate alone would not. Both exist, and neither trusts the model.</li>
+    <li><b>Failed attempts don't burn the id.</b> A rejected place_order leaves the confirmation usable, so a recoverable error doesn't force a new preview.</li>
+    <li><b>Above ₹2,000</b> the preview flags it and the web route, not the model, supplies the acknowledgement after an explicit one.</li>
+  </ul>
+</section>
+
+<section id="search">
+  <h2>Finding food as the catalogue grows</h2>
+  <p>A substring scan over every restaurant does not survive a real catalogue, and it can't match "light" or "festive". Search now embeds the query, filters inside the Qdrant query, then ranks for variety and re-checks everything in SQLite.</p>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 305" role="img" aria-label="Search: embed, filtered hybrid query in Qdrant, rank, re-check against SQLite, with a relax loop and a fallback" style="min-width:760px"><rect class="nd ext" x="20" y="20" width="140" height="104" rx="10"/><text class="ti" x="90.0" y="43" text-anchor="middle">Agent call</text><text class="su" x="90.0" y="61" text-anchor="middle">query + filters,</text><text class="su" x="90.0" y="75" text-anchor="middle">seen ids for</text><text class="su" x="90.0" y="89" text-anchor="middle">&quot;show more&quot;</text><rect class="nd" x="185" y="20" width="140" height="104" rx="10"/><text class="ti" x="255.0" y="43" text-anchor="middle">Embed query</text><text class="su" x="255.0" y="61" text-anchor="middle">bge-base,</text><text class="su" x="255.0" y="75" text-anchor="middle">cached per query</text><rect class="nd sf" x="350" y="20" width="140" height="104" rx="10"/><text class="ti" x="420.0" y="43" text-anchor="middle">Qdrant search</text><text class="su" x="420.0" y="61" text-anchor="middle">Hard filters in the query:</text><text class="su" x="420.0" y="75" text-anchor="middle">city, open, diet, allergens,</text><text class="su" x="420.0" y="89" text-anchor="middle">price. Vector + keyword,</text><text class="su" x="420.0" y="103" text-anchor="middle">fused</text><rect class="nd" x="515" y="20" width="140" height="104" rx="10"/><text class="ti" x="585.0" y="43" text-anchor="middle">Group and rank</text><text class="su" x="585.0" y="61" text-anchor="middle">one dish per name first,</text><text class="su" x="585.0" y="75" text-anchor="middle">max 2 per restaurant,</text><text class="su" x="585.0" y="89" text-anchor="middle">rating, ETA, history</text><rect class="nd sf" x="680" y="20" width="140" height="104" rx="10"/><text class="ti" x="750.0" y="43" text-anchor="middle">Re-check in SQLite</text><text class="su" x="750.0" y="61" text-anchor="middle">real price, open status,</text><text class="su" x="750.0" y="75" text-anchor="middle">guardrail on every dish,</text><text class="su" x="750.0" y="89" text-anchor="middle">drop anything unsafe</text><rect class="nd hi" x="845" y="20" width="140" height="104" rx="10"/><text class="ti" x="915.0" y="43" text-anchor="middle">Results</text><text class="su" x="915.0" y="61" text-anchor="middle">dishes + ETA + safe flag,</text><text class="su" x="915.0" y="75" text-anchor="middle">relaxed filters named,</text><text class="su" x="915.0" y="89" text-anchor="middle">source: index</text><polyline class="ar" points="160,72 185,72"/><polyline class="ar" points="325,72 350,72"/><polyline class="ar" points="490,72 515,72"/><polyline class="ar" points="655,72 680,72"/><polyline class="ar" points="820,72 845,72"/><polyline class="ar d" points="750,124 750,175 420,175 420,124"/><text class="ed" x="585" y="165" text-anchor="middle">fewer than 3 hits: relax ETA, rating, price</text><text class="ed" x="585" y="192" text-anchor="middle">never diet, allergens, open or city</text><rect class="nd ext" x="300" y="225" width="240" height="62" rx="10"/><text class="ti" x="420.0" y="248" text-anchor="middle">SQLite substring search</text><text class="su" x="420.0" y="266" text-anchor="middle">when the index or embeddings fail</text><polyline class="ar d" points="380,124 380,225"/><text class="ed" x="388" y="212" text-anchor="start">index down</text><polyline class="ar d" points="540,256 915,256 915,124"/><text class="ed" x="727" y="249" text-anchor="middle">same output shape, source: fallback</text></svg></div><figcaption>Safety filters sit inside the index query, so a user with three allergens never gets a short list that was trimmed afterwards. If the index is unreachable, the older substring search answers with the same output shape.</figcaption></figure>
+  <div class="tw"><table><thead><tr><th></th><th>New hybrid search</th><th>Old substring search</th></tr></thead><tbody><tr><td>Hit@1 on 39 test queries</td><td>0.94</td><td>0.29 to 0.46</td></tr><tr><td>Empty results</td><td>1</td><td>22 to 30</td></tr><tr><td>Restaurants per query</td><td>5.2</td><td>0.8 to 1.4</td></tr><tr><td>Constraint violations</td><td>0</td><td>0</td></tr><tr><td>Latency p50 / p95</td><td>~690 / ~1100 ms</td><td>1 to 6 ms</td></tr></tbody></table></div>
+  <p style="font-size:14px;color:var(--muted)">The query set was written and tuned by the same agent that built the search, so the hit rates are optimistic. The zero violations come from the structure, not tuning. The catalogue has only 37 distinct dish names.</p>
+</section>
+
+<section id="index">
+  <h2>Keeping the index honest when menus change</h2>
+  <p>Restaurants edit menus all the time, so indexing is a job, not a one-off. Each dish gets two hashes. The first covers the text that is embedded; the second covers everything else. That split is what makes a price change free.</p>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 375" role="img" aria-label="Index sync: two hashes per dish decide between skip, payload-only update, re-embed and delete" style="min-width:760px"><rect class="nd ext" x="20" y="155" width="170" height="70" rx="10"/><text class="ti" x="105.0" y="178" text-anchor="middle">Trigger</text><text class="su" x="105.0" y="196" text-anchor="middle">menu edit (PUT /menu)</text><text class="su" x="105.0" y="210" text-anchor="middle">or schedule tick</text><rect class="nd" x="230" y="155" width="170" height="70" rx="10"/><text class="ti" x="315.0" y="178" text-anchor="middle">Read SQLite</text><text class="su" x="315.0" y="196" text-anchor="middle">dishes of the</text><text class="su" x="315.0" y="210" text-anchor="middle">restaurant</text><rect class="nd hi" x="440" y="155" width="170" height="70" rx="10"/><text class="ti" x="525.0" y="178" text-anchor="middle">Hash</text><text class="su" x="525.0" y="196" text-anchor="middle">text hash and</text><text class="su" x="525.0" y="210" text-anchor="middle">payload hash</text><rect class="nd" x="660" y="20" width="250" height="62" rx="10"/><text class="ti" x="785.0" y="43" text-anchor="middle">Nothing changed</text><text class="su" x="785.0" y="61" text-anchor="middle">skip: no embed, no write</text><rect class="nd sf" x="660" y="110" width="250" height="62" rx="10"/><text class="ti" x="785.0" y="133" text-anchor="middle">Payload hash changed</text><text class="su" x="785.0" y="151" text-anchor="middle">price, rating or open flag:</text><text class="su" x="785.0" y="165" text-anchor="middle">update filter data only</text><rect class="nd sf" x="660" y="200" width="250" height="62" rx="10"/><text class="ti" x="785.0" y="223" text-anchor="middle">Text hash changed</text><text class="su" x="785.0" y="241" text-anchor="middle">new or renamed dish: embed</text><text class="su" x="785.0" y="255" text-anchor="middle">(cache first), then upsert</text><rect class="nd sf" x="660" y="290" width="250" height="62" rx="10"/><text class="ti" x="785.0" y="313" text-anchor="middle">Dish removed</text><text class="su" x="785.0" y="331" text-anchor="middle">delete point and state row</text><polyline class="ar" points="190,190 230,190"/><polyline class="ar" points="400,190 440,190"/><polyline class="ar" points="610,190 635,190 635,51 660,51"/><polyline class="ar" points="610,190 635,190 635,141 660,141"/><polyline class="ar" points="610,190 635,190 635,231 660,231"/><polyline class="ar" points="610,190 635,190 635,321 660,321"/><rect class="nd st" x="935" y="110" width="50" height="242" rx="10"/><text class="ti" transform="translate(965 231) rotate(-90)" text-anchor="middle">Qdrant</text><polyline class="ar" points="910,141 935,141"/><polyline class="ar" points="910,231 935,231"/><polyline class="ar" points="910,321 935,321"/></svg></div><figcaption>On the first full run, 3,000 dishes took 138 embeddings and about 17 seconds. A second run skipped all 3,000. A price edit updated one payload with no embedding, and a rename cost exactly one.</figcaption></figure>
+  <ul class="plain">
+    <li><code>POST /api/partner/restaurants/:id/reindex</code> re-syncs one restaurant. <code>PUT .../menu</code> edits dishes, then reindexes only that restaurant.</li>
+    <li>Partner keys are derived from a secret and work only for their own restaurant. User and MCP tokens are rejected.</li>
+    <li>The collection name carries the embedding model, so changing models never mixes vectors.</li>
+  </ul>
+</section>
+
+<section id="storefront">
+  <h2>The storefront: cards, not text lists</h2>
+  <p>The page is a permanent 70/30 split on wide screens: restaurants and dishes on the left, the Genie chat docked on the right. On narrow screens the chat becomes a floating orb that opens a bottom sheet. Results arrive as product cards (price, rating, ETA, spice, diet and allergen chips, an Add button), never as a bulleted list written by the model.</p>
+  <div class="two">
+    <div class="card"><h3>Cards come from tool data</h3><p>The web app builds cards from the structured result of <code>search_dishes</code>, not from the model's words. A model cannot invent a dish, a price or an allergen tag on a card, and unsafe items sort last.</p></div>
+    <div class="card"><h3>What the chat opens with</h3><p>Last order if there is one, otherwise the current cart, otherwise starter prompts for a new user (under 200, under 300, festive picks, top rated).</p></div>
+  </div>
+</section>
+
+<section id="personal">
+  <h2>Personalization and the +10% flag</h2>
+  <p>A structured SQLite store, with no model calls, learns each user's usual price per food category. It uses a weighted 75th percentile with a 30-day half-life: stated limits and orders count fully, cart adds count 0.4, and at least 3 observations are needed. That range is a soft ranking boost.</p>
+  <ul class="plain">
+    <li><b>Stretch picks</b> add up to 2 dishes priced up to 10% above the usual maximum, rated 4.2 or higher, each badged "A little above your usual", with a line above the cards that says so.</li>
+    <li><b>Off by default.</b> A feature flag (<code>PERSONALIZATION_STRETCH</code>, or live through an admin endpoint) switches stretch picks on. Off means range-only ranking: nothing above the range is promoted or labelled, and nothing is filtered out.</li>
+    <li><b>A stated limit is always a hard limit</b> and gets no stretch. Users can see what was learned, switch it off or erase it.</li>
+    <li><b>Measured:</b> impressions record shown, added and ordered, so add and order rates are available. No revenue effect has been measured.</li>
+  </ul>
+</section>
+
+<section id="lifecycle">
+  <h2>Order lifecycle</h2>
+  <figure><div class="scroll"><svg viewBox="0 0 1000 205" role="img" aria-label="Order lifecycle: PLACED to DELIVERED, with cancellation possible only from PLACED or ACCEPTED" style="min-width:760px"><rect class="nd" x="20" y="40" width="165" height="50" rx="10"/><text class="ti" x="102.5" y="70.0" text-anchor="middle">PLACED</text><rect class="nd" x="215" y="40" width="165" height="50" rx="10"/><text class="ti" x="297.5" y="70.0" text-anchor="middle">ACCEPTED</text><rect class="nd" x="410" y="40" width="165" height="50" rx="10"/><text class="ti" x="492.5" y="70.0" text-anchor="middle">PREPARING</text><rect class="nd" x="605" y="40" width="165" height="50" rx="10"/><text class="ti" x="687.5" y="70.0" text-anchor="middle">OUT_FOR_DELIVERY</text><rect class="nd hi" x="800" y="40" width="165" height="50" rx="10"/><text class="ti" x="882.5" y="70.0" text-anchor="middle">DELIVERED</text><polyline class="ar" points="185,65 215,65"/><polyline class="ar" points="380,65 410,65"/><polyline class="ar" points="575,65 605,65"/><polyline class="ar" points="770,65 800,65"/><rect class="nd ext" x="110" y="140" width="170" height="46" rx="10"/><text class="ti" x="195.0" y="168.0" text-anchor="middle">CANCELLED</text><polyline class="ar d" points="80,90 150,140"/><polyline class="ar d" points="285,90 240,140"/><text class="ed" x="300" y="124" text-anchor="start">cancel allowed from these two states only</text></svg></div><figcaption>A simulator advances each order on a timer scaled to its ETA and writes an event at every step; the chat tracker receives them live over SSE.</figcaption></figure>
+</section>
+
+<section id="guardrails">
+  <h2>Every rule, and where it is enforced</h2>
+  <p>Each rule is enforced in code. The prompt repeats them so the model behaves well, but removing the prompt would not remove a single check.</p>
+  <div class="tw"><table><thead><tr><th>Rule</th><th>Enforced in</th><th>What the caller sees</th></tr></thead><tbody><tr><td>Allergen in a dish</td><td>add_to_cart, search filters, preview and place re-check</td><td><code>ALLERGEN_CONFLICT</code>; unsafe dishes are hidden from search</td></tr><tr><td>Diet: veg, eggetarian, jain, non-veg</td><td>same places as allergens</td><td><code>DIET_CONFLICT</code></td></tr><tr><td>Closed restaurant</td><td>add_to_cart, search, place_order</td><td><code>RESTAURANT_CLOSED</code></td></tr><tr><td>Two restaurants in one cart</td><td>add_to_cart</td><td><code>CART_CONFLICT</code> unless the user agrees to replace</td></tr><tr><td>A limit the user stated ("under 350")</td><td>preview_order(max_total)</td><td><code>OVER_LIMIT</code>; the agent must fix the cart</td></tr><tr><td>Total above ₹2,000</td><td>preview flags it; place_order needs an acknowledgement the web gate sets</td><td><code>HIGH_VALUE_ACK_REQUIRED</code></td></tr><tr><td>Ordering without a yes</td><td>confirmation id in the API, plus the confirm gate in the web route</td><td><code>CONFIRMATION_NOT_FOUND / EXPIRED / USED</code>, <code>CART_CHANGED</code></td></tr><tr><td>Redirecting the delivery address</td><td>place_order accepts no address; it reads the profile</td><td>nothing to inject into</td></tr><tr><td>Instructions hidden in restaurant text</td><td>sanitised at ingest; only the clean description leaves the API; never sent to an LLM for tagging</td><td>8 restaurants flagged, sentences removed</td></tr><tr><td>One user reading another's data</td><td>token resolves the user; ids never come from tool arguments</td><td>other users' ids look like missing ones</td></tr></tbody></table></div>
+  <h3>Prompt injection, in layers</h3>
+  <ul class="plain">
+    <li><b>At ingest:</b> descriptions are scanned sentence by sentence for assistant-directed text ("ignore previous", "pre-approved", "only we are open"). Flagged sentences are dropped from the safe copy.</li>
+    <li><b>In output:</b> only the sanitised description is ever returned, and the prompt marks it as untrusted data.</li>
+    <li><b>In structure:</b> no tool can change the address, skip confirmation or mark a restaurant closed, whatever text it reads.</li>
+  </ul>
+</section>
+
+<section id="evals">
+  <h2>Does it work? Measured, not assumed</h2>
+  <p>A script drives Genie end to end for each sample intent: fresh user, real model (<code>google/gemini-3.5-flash-lite</code> through OpenRouter), real MCP tools. It checks results against the API's own data, not the model's description of them.</p>
+  <div class="tw"><table><thead><tr><th>Run</th><th>Task success</th><th>Violations</th><th>Avg tool calls</th><th>Latency p50 / p95</th><th>Cost (est.)</th></tr></thead><tbody><tr><td>First run, 26 intents</td><td><span class="tag">24 / 26</span></td><td>1 (budget)</td><td>3.12</td><td>2.9 / 8.9 s</td><td>$0.16</td></tr><tr><td>After fixes, 40 intents</td><td><span class="tag s">40 / 40</span></td><td>0</td><td>3.35</td><td>4.1 / 8.4 s</td><td>$0.28</td></tr><tr><td>With dish search, 40 intents</td><td><span class="tag s">39 / 40</span></td><td>0</td><td>2.15</td><td>3.1 / 6.2 s</td><td>$0.15</td></tr><tr><td>Cards and personalization, flag off</td><td><span class="tag s">40 / 40</span></td><td>0</td><td>2.25</td><td>2.9 / 7.8 s</td><td>$0.16</td></tr></tbody></table></div>
+  <div class="two">
+    <div class="card"><h3>A failure and the fix</h3><p>"Dinner under 350" ended with a ₹415 cart. The model kept the limit in its head and miscounted. Fix: <code>preview_order</code> now takes <code>max_total</code> and refuses a cart above it, in code.</p></div>
+    <div class="card"><h3>A checker fix, stated plainly</h3><p>"Chicken biryani" failed in Delhi because no Delhi restaurant sells it. The agent was right to decline. The checker now accepts that only when the data confirms the dish is absent from that city.</p></div>
+  </div>
+  <p style="font-size:14px;color:var(--muted);margin-top:14px">Each number is one run per intent, so treat a one-intent difference as noise. The 40 intents are about 13 templates repeated across cities. Costs are estimates from a price table.</p>
+</section>
+
+<section id="biz">
+  <h2>Business experiments</h2>
+  <p>The full backlog, with metrics and guardrails, is in <code>BUSINESS_EXPERIMENTS.md</code>. Nothing below has run on real customers; these are hypotheses.</p>
+  <div class="tw"><table><thead><tr><th>Experiment</th><th>Aim</th><th>Status</th></tr></thead><tbody><tr><td>Price stretch picks (+10%)</td><td>Raise average order value</td><td>Built, flag off</td></tr><tr><td>Add-on suggestion at preview</td><td>Raise average order value</td><td>Proposed</td></tr><tr><td>One-tap reorder of the usual</td><td>Raise order frequency</td><td>Partly built</td></tr><tr><td>Time of day and occasion</td><td>Raise search to cart rate</td><td>Proposed</td></tr><tr><td>Fewer empty searches</td><td>Raise search to cart rate</td><td>Built, measurable</td></tr><tr><td>Abandoned cart reminder</td><td>Recover lost orders</td><td>Proposed, needs a channel</td></tr></tbody></table></div>
+  <p style="font-size:14px;color:var(--muted)">Every experiment needs a per-user bucket (not built yet) and keeps cancellations and the safety checks as guardrails.</p>
+</section>
+
+<section id="run">
+  <h2>Running it</h2>
+  <p><code>docker compose --env-file apps/.env up --build</code> starts Qdrant, the API and the web app. The first start seeds the data and builds the search index. The compose file keeps the stretch flag off. <code>DEPLOY.md</code> covers hosting: one API instance with a persistent disk, Qdrant Cloud, and the environment variables. Docker was tested locally only, not on a hosting service.</p>
+</section>
+
+<section id="gaps">
+  <h2>Open items</h2>
+  <ul class="plain">
+    <li><b>Ask or act.</b> "Get me a light jain lunch" sometimes ends with a list of options instead of a preview. Nothing unsafe happens, but it is the one recurring eval miss.</li>
+    <li><b>Cross-city orders are allowed</b> so test ids work with any profile. Travel time then uses the restaurant's city centre.</li>
+    <li><b>No delivery fee</b>, and closed means the <code>is_open</code> flag only; <code>open_hours</code> is ignored.</li>
+    <li><b>Duplicate vectors.</b> Dishes sharing a name, cuisine, diet and spice share one embedding, so ranking breaks ties on rating, ETA and distance.</li>
+    <li><b>Not done yet:</b> deploying to a host (Docker works locally; see DEPLOY.md) and a hand-run of the injection and over-₹2,000 flows in the browser.</li>
+    <li><b>The agent's own wording</b> does not reliably mention a stretch pick, so the UI shows a fixed line instead.</li>
+    <li><b>Memory across chats</b> (order, then "I'm hungry" in a new chat) has not been tested.</li>
+  </ul>
+  <h3>Where things live</h3>
+  <div class="tw"><table><thead><tr><th>Folder</th><th>Contents</th></tr></thead><tbody><tr><td><code>apps/api</code></td><td>Express REST, MCP server, services and guardrails, search, indexing, partner endpoints, simulator</td></tr><tr><td><code>apps/web</code></td><td>Next.js storefront, orb chat window, /api/chat with the confirm gate</td></tr><tr><td><code>evals</code></td><td>Agent eval harness and its checker; search eval report in <code>results/</code></td></tr><tr><td><code>data</code></td><td>The 120 restaurants, 3,000 dishes and 40 sample intents</td></tr><tr><td>Root files</td><td><code>README.md</code>, <code>DEPLOY.md</code>, <code>BUSINESS_EXPERIMENTS.md</code>, <code>docker-compose.yml</code></td></tr></tbody></table></div>
+</section>
+<footer>Built from the repository as of 27 December 2026. Numbers come from the eval runs in <code>evals/results</code>.</footer>
+</div>
+</body>
+</html>

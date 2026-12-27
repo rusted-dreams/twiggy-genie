@@ -1,0 +1,15 @@
+# Keep secrets, local databases and build output out of every image.
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-*
+.git
+evals
+twiggy_genie_v1
+image.png
+*.html
+*.md
+!apps/**/README.md

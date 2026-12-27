@@ -1,0 +1,36 @@
+{
+  "name": "twiggy-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "seed": "tsx src/db/seed.ts",
+    "index:sync": "tsx src/indexing/cli.ts sync",
+    "index:status": "tsx src/indexing/cli.ts status",
+    "restaurant:key": "tsx src/partner/keyCli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "mcp:check": "tsx scripts/mcp-client-check.ts",
+    "mcp:conformance": "tsx scripts/mcp-conformance.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@qdrant/js-client-rest": "^1.21.0",
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "tsx": "^4.23.16",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
