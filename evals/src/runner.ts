@@ -5,7 +5,11 @@ import { loadDishes } from "./data.js";
 import type { IntentResult } from "./metrics.js";
 import type { Ground, Intent, Trace } from "./types.js";
 
-export interface RunConfig { ep: Endpoints; model: string; maxTurns: number; concurrency: number; onDone?: (r: IntentResult) => void }
+export interface RunConfig {
+  ep: Endpoints; model: string; maxTurns: number; concurrency: number; onDone?: (r: IntentResult) => void;
+  /** Optional extra HTTP headers per chat turn (used by eval:langfuse to tag the web app's traces). */
+  headersFor?: (intent: Intent, turn: number) => Record<string, string> | Promise<Record<string, string>>;
+}
 
 const previewShown = (calls: { name: string; ok: boolean }[]) => calls.some((c) => c.name === "preview_order" && c.ok);
 const orderPlaced = (calls: { name: string; ok: boolean }[]) => calls.some((c) => c.name === "place_order" && c.ok);
@@ -21,7 +25,7 @@ export async function runIntent(intent: Intent, cfg: RunConfig, dishes = loadDis
     let next = intent.text;
     for (let i = 0; i < cfg.maxTurns; i++) {
       messages.push({ id: `u${i}`, role: "user", parts: [{ type: "text", text: next }] });
-      const r = await chatTurn(cfg.ep, token, messages);
+      const r = await chatTurn(cfg.ep, token, messages, undefined, cfg.headersFor ? await cfg.headersFor(intent, i) : undefined);
       trace.turns.push({
         index: i, user: next, text: r.text, steps: r.steps, latencyMs: r.latencyMs, usage: r.usage, streamError: r.error,
         toolCalls: r.toolCalls.map((c) => ({ ...c, turn: i })),

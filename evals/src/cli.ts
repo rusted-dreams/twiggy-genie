@@ -8,7 +8,7 @@ import { runAll } from "./runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-function parseArgs(argv: string[]) {
+export function parseArgs(argv: string[]) {
   const a: Record<string, string | boolean> = {};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith("--")) continue;
@@ -18,7 +18,7 @@ function parseArgs(argv: string[]) {
   return a;
 }
 
-async function reachable(url: string): Promise<boolean> {
+export async function reachable(url: string): Promise<boolean> {
   try { await fetch(url, { signal: AbortSignal.timeout(5000) }); return true; } catch { return false; }
 }
 

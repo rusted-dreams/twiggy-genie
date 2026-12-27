@@ -16,6 +16,7 @@
     "src",
     "test",
     "run.ts",
+    "langfuse.ts",
     "personalization"
   ]
 }

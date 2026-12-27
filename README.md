@@ -97,6 +97,32 @@ cd evals && npm install && npm run eval -- --all --concurrency 3
 
 Tests: `cd apps/api && npm test` (120), `cd apps/web && npm test` (104), `cd evals && npm test` (61).
 
+## Observability and eval tracking (Langfuse)
+
+Optional, off by default. Genie chat turns and eval runs can be traced into a local self-hosted Langfuse.
+
+```bash
+# 1. local Langfuse (separate compose project, UI on http://localhost:3300)
+cp .env.langfuse.example .env.langfuse   # fill every value with random strings (openssl rand -hex 32); keep it private
+docker compose -f docker-compose.langfuse.yml --env-file .env.langfuse up -d
+# login = LANGFUSE_INIT_USER_EMAIL / LANGFUSE_INIT_USER_PASSWORD from .env.langfuse (no signup needed)
+# stop: ... down        remove all data: ... down -v
+
+# 2. point the web app at it (apps/web/.env.local); restart `npm run dev`
+LANGFUSE_PUBLIC_KEY=<LANGFUSE_INIT_PROJECT_PUBLIC_KEY>
+LANGFUSE_SECRET_KEY=<LANGFUSE_INIT_PROJECT_SECRET_KEY>
+LANGFUSE_BASE_URL=http://localhost:3300
+LANGFUSE_TRACING_ENVIRONMENT=local   # optional
+```
+
+All three of `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` must be set; otherwise nothing is registered, imported or sent and the app behaves exactly as before. For Langfuse Cloud use the project's keys and `LANGFUSE_BASE_URL=https://cloud.langfuse.com` (EU) or `https://us.cloud.langfuse.com` (US).
+
+**What one chat turn looks like:** one trace `genie-chat-turn` with the user message as input and the final reply as output, containing an `invoke_agent` span, one `step N` span per model step (a `chat` generation with real token usage and, where Langfuse knows the OpenRouter model price, cost) and each MCP tool call as a child `TOOL` span with input and output. Trace attributes: `userId` = truncated SHA-256 of the Twiggy user id (`u_...`), `sessionId` = the chat id from `useChat`, tags `genie`, the model, `stretch:on|off`, and for evals `eval-run:<run>` / `eval-intent:<id>` (from the `x-eval-run` / `x-eval-intent` request headers). Code: `apps/web/instrumentation.ts`, `apps/web/lib/langfuse.ts`, `apps/web/lib/langfuse-mask.ts`.
+
+**Deliberately not sent:** bearer tokens, the `twiggy_token` cookie, MCP client headers, email, name, and the delivery address (scrubbed from the system prompt, `delivery_address`/`address_text` fields and exact-value matches before export); host name / OS user resource attributes are disabled. **Still sent:** the user's messages, dish and restaurant names, diet/allergen tool inputs, tool results and the model's text. Self-host, or review Langfuse's data policy, before pointing this at the cloud. Redaction is pattern-based; free text a user types (for example their own address in a message) is not detected.
+
+**Eval tracking:** `cd evals && npm run eval:langfuse -- --ids 3,5,6 --concurrency 1` (same flags as `npm run eval`, plus `--run-name`) with the three variables exported. It upserts the dataset `twiggy-intents` (item id = intent id), runs the normal runner as a Langfuse experiment, and records one 0/1 score per check plus `task_success` and `violations` both on the experiment item and on the web app's trace of each intent's last chat turn (linked through `x-eval-trace-id`). It exits with a message, running nothing, if the variables are missing or Langfuse is unreachable. Reports go to `evals/results/langfuse/` (git-ignored); `npm run eval` and its reports are unchanged.
+
 ## Repository map
 
 | Path | Contents |

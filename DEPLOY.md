@@ -190,3 +190,7 @@ A runtime value set through the admin endpoint overrides the environment variabl
 | `/mcp` returns 401 | Missing or wrong bearer token. Get one from `POST /api/eval/token`. |
 | Partner keys stopped working | `ADMIN_SECRET` changed or was unset (it then regenerates on every start). |
 | Qdrant calls fail after a quiet period | One third-party source says free clusters may pause after inactivity. That is not confirmed. Check the cluster in the Qdrant dashboard before a demo. |
+
+## 10. Langfuse (optional tracing)
+
+Tracing of `/api/chat` is controlled only by `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` on the **web** service (all three or nothing; optional `LANGFUSE_TRACING_ENVIRONMENT`). Locally: `docker compose -f docker-compose.langfuse.yml --env-file .env.langfuse up -d` and `LANGFUSE_BASE_URL=http://localhost:3300`. On Langfuse Cloud use the project keys with `LANGFUSE_BASE_URL=https://cloud.langfuse.com` (EU) or `https://us.cloud.langfuse.com` (US). Traces include user messages, dish names, diet/allergen tool inputs and model text (tokens, cookies, email, name and delivery address are scrubbed); self-host or review the data policy first. The root `docker-compose.yml` does not pass these variables to the web container, add them to its `environment:` to trace the Docker deployment (the self-hosted URL must then be reachable from the container, not `localhost`). Not verified: Langfuse Cloud and the Docker/Vercel-style serverless path (flush uses Next.js `after()`; only `next dev` was exercised end to end).

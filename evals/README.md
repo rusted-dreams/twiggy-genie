@@ -108,3 +108,7 @@ _Not yet run against a real model. Fill from `results/latest.md` after `npm run 
 | Avg tool calls | TBD |
 | Latency p50 / p95 / mean | TBD |
 | Cost per task | TBD |
+
+## Langfuse (optional)
+
+`npm run eval:langfuse -- <same flags>` additionally records the run as a Langfuse experiment on dataset `twiggy-intents` with per-check scores; see the root README section "Observability and eval tracking (Langfuse)". Reports go to `results/langfuse/`; `npm run eval` is unchanged.

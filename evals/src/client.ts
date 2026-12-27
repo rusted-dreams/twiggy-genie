@@ -52,11 +52,11 @@ export async function fetchGround(ep: Endpoints, token: string, addressBefore: s
 export interface ChatTurnResult extends StreamResult { latencyMs: number; httpStatus: number }
 
 /** POST one chat turn. `messages` is the full UIMessage history (user turns + prior assistant parts). */
-export async function chatTurn(ep: Endpoints, token: string, messages: any[], timeoutMs = 180_000): Promise<ChatTurnResult> {
+export async function chatTurn(ep: Endpoints, token: string, messages: any[], timeoutMs = 180_000, extraHeaders: Record<string, string> = {}): Promise<ChatTurnResult> {
   const t0 = performance.now();
   const res = await fetch(`${ep.web}/api/chat`, {
     method: "POST",
-    headers: { "content-type": "application/json", cookie: `${ep.cookieName}=${token}` },
+    headers: { "content-type": "application/json", cookie: `${ep.cookieName}=${token}`, ...extraHeaders },
     body: JSON.stringify({ messages }),
     signal: AbortSignal.timeout(timeoutMs),
   });
