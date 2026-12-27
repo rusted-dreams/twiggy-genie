@@ -22,7 +22,25 @@ docker compose --env-file apps/.env up --build --wait
 - If ports 3000 or 4000 are taken: `API_PORT=4500 WEB_PORT=3500 docker compose --env-file apps/.env up --build --wait`.
 - Tested with Docker Desktop: images build, the index builds, search reports `source: index`, and the web app serves. The compose file starts with the +10% stretch flag **off**.
 
-Deploying to a host: see [DEPLOY.md](DEPLOY.md).
+Deploying to EC2 with GHCR, Qdrant Cloud and Caddy: see [Deploy on EC2](#deploy-on-ec2-ghcr--qdrant-cloud--caddy) below and [DEPLOY.md](DEPLOY.md).
+
+## Deploy on EC2 (GHCR + Qdrant Cloud + Caddy)
+
+This repo includes ready-to-use deployment files under `deploy/` and `scripts/`:
+
+- **Publish images to GHCR:**
+  ```bash
+  # Using the helper script (tags :latest and :<git-sha>)
+  GH_USER=rusted-dreams ./scripts/push-ghcr.sh
+  # Or using buildx directly (tags :<git-sha> only)
+  ./deploy/publish.sh
+  ```
+- **Run on a single EC2 instance (`t3.small`, `linux/amd64`):** copy `deploy/ec2/` to the server, fill `.env` from `deploy/ec2/.env.example` (`TAG`, `WEB_HOST`, `API_HOST`, `OPENROUTER_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `ADMIN_SECRET`), and run:
+  ```bash
+  docker compose -f compose.yaml --env-file .env up -d
+  ```
+- **HTTPS & streaming:** Caddy handles Let's Encrypt TLS automatically (`deploy/ec2/Caddyfile`), blocks `/api/admin/*` and `/api/partner/*` on the public API host, and disables proxy buffering for streamed chat and SSE order updates.
+- **Which URL to share:** use the **web app URL** (`https://<WEB_HOST>`) for the main live link, and point automated MCP tests at `https://<API_HOST>` (`/api/eval/token` and `/mcp`). Optional: the same Caddyfile also supports routing `/mcp`, `/api/eval/token` and `/api/health` on `<WEB_HOST>` if you want one domain for both.
 
 ## Run without Docker
 
@@ -145,6 +163,8 @@ All three of `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` m
 | `apps/web` | Genie storefront: 70/30 layout with product cards and a chat panel, `/api/chat` with the confirm gate |
 | `evals` | Agent eval harness, checker and reports |
 | `data` | The 120 restaurants, 3,000 dishes and 40 sample intents |
+| `deploy` | EC2 Docker Compose stack, Caddyfile, `.env.example` and `publish.sh` |
+| `scripts` | `push-ghcr.sh` helper to build and push GHCR images |
 | `docker-compose.yml` | Qdrant, API and web in one command |
 
 ## Known limits

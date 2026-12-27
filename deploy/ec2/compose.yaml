@@ -1,0 +1,59 @@
+name: twiggy
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  api:
+    <<: *defaults
+    image: ghcr.io/rusted-dreams/twiggy-api:${TAG:?set TAG}
+    environment:
+      DB_PATH: /data/twiggy.db
+      WEB_ORIGIN: https://${WEB_HOST:?set WEB_HOST}
+      ADMIN_SECRET: ${ADMIN_SECRET:?set ADMIN_SECRET}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+      QDRANT_URL: ${QDRANT_URL:?set QDRANT_URL}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY}
+      QDRANT_COLLECTION: twiggy_prod_bge_v1
+      INDEX_SYNC_INTERVAL_MS: "300000"
+      SIM_SPEED: "60"
+      PERSONALIZATION_STRETCH: "off"
+    volumes: [sqlite:/data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  web:
+    <<: *defaults
+    image: ghcr.io/rusted-dreams/twiggy-web:${TAG:?set TAG}
+    environment:
+      TWIGGY_API_URL: http://api:4000
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: google/gemini-3.5-flash-lite
+      INSECURE_COOKIES: "0"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  caddy:
+    <<: *defaults
+    image: caddy:2-alpine
+    environment:
+      WEB_HOST: ${WEB_HOST:?set WEB_HOST}
+      API_HOST: ${API_HOST:?set API_HOST}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+
+volumes:
+  sqlite:
+  certificates:
+  caddy_config:

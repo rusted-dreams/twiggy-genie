@@ -1,0 +1,15 @@
+{$WEB_HOST} {
+	encode gzip
+	reverse_proxy web:3000 {
+		flush_interval -1
+	}
+}
+
+{$API_HOST} {
+	encode gzip
+	@internal path /api/admin/* /api/partner/*
+	respond @internal 404
+	reverse_proxy api:4000 {
+		flush_interval -1
+	}
+}
