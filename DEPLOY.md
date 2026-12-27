@@ -4,6 +4,10 @@ This guide takes Twiggy from a clean checkout to a public URL that the graders c
 
 **What was tested:** both Docker images build, run, seed, index and serve search, MCP and chat from a clean volume (tested locally on Docker Desktop, 27 Dec 2026). The platform-specific notes in section 4 describe the generic recipe, and nobody has run them on those hosts yet.
 
+## Single-host Compose release
+
+On a Docker host with a reverse proxy, put `OPENROUTER_API_KEY`, a random `ADMIN_SECRET`, `WEB_ORIGIN=https://your-web-domain` and `INSECURE_COOKIES=0` in the untracked `apps/.env`. Run `docker compose --env-file apps/.env up --build --wait` at the repo root. The default port bindings are loopback only. Point the web HTTPS domain at `127.0.0.1:3000` and the API HTTPS domain at `127.0.0.1:4000`. Preserve Authorization headers and disable proxy buffering for streams. Keep the named volumes on upgrades. Run section 4.5 against the public API before submitting.
+
 ## 1. What gets deployed
 
 ```

@@ -151,3 +151,19 @@ describe('MCP over HTTP with a real SDK client', () => {
     await c.close(); await c2.close();
   });
 });
+
+it('MCP can add per-order restrictions but never weaken the profile', async () => {
+  const { token } = await (await post('/api/eval/token', { diet: 'veg' })).json();
+  const c = await mcp(token);
+  try {
+    const add = (dish_id: string, more: object) => call(c, 'add_to_cart', { dish_id, ...more });
+    expect((await add('D0002', { requested_diet: 'nonveg' })).data.error.code).toBe('DIET_CONFLICT');
+    for (const dish of ['D0010', 'D0003']) {
+      expect((await add(dish, { avoid_allergens: ['nuts'] })).data.error.code).toBe('ALLERGEN_CONFLICT');
+    }
+    expect((await add('D0001', { max_total: 300 })).data.error.code).toBe('OVER_LIMIT');
+    expect((await call(c, 'view_cart')).data.items).toEqual([]);
+    expect((await add('D0010', {})).isError).toBe(false);
+    expect((await call(c, 'preview_order', { avoid_allergens: ['peanuts'] })).data.error.code).toBe('ALLERGEN_CONFLICT');
+  } finally { await c.close(); }
+});

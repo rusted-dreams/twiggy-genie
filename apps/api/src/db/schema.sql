@@ -72,6 +72,23 @@ CREATE TABLE IF NOT EXISTS confirmations (
   used_at INTEGER
 );
 
+CREATE INDEX IF NOT EXISTS idx_pending_confirmations ON confirmations(user_id) WHERE used_at IS NULL;
+
+-- Restoring earlier quantities or an address must never resurrect a stale approval.
+CREATE TRIGGER IF NOT EXISTS invalidate_on_cart_add AFTER INSERT ON cart_items BEGIN
+  UPDATE confirmations SET cart_hash = '' WHERE user_id = NEW.cart_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_on_cart_edit AFTER UPDATE ON cart_items BEGIN
+  UPDATE confirmations SET cart_hash = '' WHERE user_id = NEW.cart_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_on_cart_remove AFTER DELETE ON cart_items BEGIN
+  UPDATE confirmations SET cart_hash = '' WHERE user_id = OLD.cart_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_on_address AFTER UPDATE ON users
+WHEN OLD.address_text IS NOT NEW.address_text OR OLD.lat IS NOT NEW.lat OR OLD.lng IS NOT NEW.lng OR OLD.city IS NOT NEW.city BEGIN
+  UPDATE confirmations SET cart_hash = '' WHERE user_id = NEW.id AND used_at IS NULL;
+END;
+
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),

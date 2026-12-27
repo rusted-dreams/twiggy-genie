@@ -96,6 +96,7 @@ function userPointFor(user: User) {
 /** A limit written inside the free text ("dosa under 120") counts as stated even if the caller forgot max_price. */
 export function priceInText(q: string | undefined): number | undefined {
   if (!q) return undefined;
+  q = q.replace(/(\d),(?=\d{3}\b)/g, '$1');
   const m = /\b(?:under|below|within|upto|up to|less than|max|maximum|budget(?: of)?|cheaper than)\b\D{0,12}?(\d{2,5})(?!\d|\s*(?:min|mins|minutes|km|kcal|cal)\b)/i.exec(q) ?? /(?:₹|\brs\.?|\binr)\s*(\d{2,5})/i.exec(q);
   return m ? Number(m[1]) : undefined;
 }
@@ -112,6 +113,8 @@ function logSearch(user: User, input: SearchDishesInput, parsed: ParsedQuery, ca
 
 export async function searchDishes(user: User, rawInput: unknown): Promise<SearchDishesOutput> {
   const input = parse(SearchDishesInput, rawInput ?? {});
+  const inText = priceInText(input.query);
+  if (inText !== undefined) input.max_price = Math.min(input.max_price ?? Infinity, inText);
   const city = input.city ? resolveCity(input.city) : user.city;
   const limit = input.limit ?? DEFAULT_LIMIT;
   const parsed = parseQuery(input.query);

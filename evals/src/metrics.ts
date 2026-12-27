@@ -42,7 +42,7 @@ export function summarize(rs: IntentResult[]): Summary {
     latency: { p50: percentile(rs.map((r) => r.latencyMs), 50), p95: percentile(rs.map((r) => r.latencyMs), 95), mean: mean(rs.map((r) => r.latencyMs)) },
     tokens: { input: rs.reduce((s, r) => s + r.usage.inputTokens, 0), output: rs.reduce((s, r) => s + r.usage.outputTokens, 0), estimated: rs.some((r) => r.usage.estimated) },
     costUsd: costs.every((c) => c != null) && rs.length ? (costs as number[]).reduce((a, b) => a + b, 0) : null,
-    costEstimated: rs.some((r) => r.usage.estimated),
+    costEstimated: true, // Cost uses a price table even when token counts are measured.
     perCheck,
   };
 }

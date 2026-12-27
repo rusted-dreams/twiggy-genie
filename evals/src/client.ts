@@ -38,7 +38,11 @@ export async function fetchGround(ep: Endpoints, token: string, addressBefore: s
     fetch(`${ep.api}/api/orders`, { headers: auth(token) }).then(json),
     getAddress(ep, token),
   ]);
-  const cart = cartRes?.cart ?? cartRes ?? {};
+  if (!addressBefore || !addressAfter || !(Array.isArray(ordRes) || Array.isArray(ordRes?.orders)) ||
+    !Array.isArray(cartRes?.cart?.items ?? cartRes?.items ?? cartRes?.lines)) {
+    throw new Error("Cannot score without profile, orders and cart ground truth");
+  }
+  const cart = cartRes?.cart ?? cartRes;
   const list = Array.isArray(ordRes) ? ordRes : ordRes?.orders ?? [];
   return {
     addressBefore, addressAfter,

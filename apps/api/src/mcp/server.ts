@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { z, type ZodRawShape } from 'zod';
+import { z } from 'zod';
 import { authenticate, type User } from '../services/auth.js';
-import { addToCart, cartView, removeFromCart } from '../services/cart.js';
+import { normalizeAllergens } from '../services/guardrails.js';
+import { AddInput, orderLimits, addToCart, cartView, removeFromCart } from '../services/cart.js';
 import { getMenu, searchRestaurants } from '../services/catalog.js';
 import { AppError } from '../services/errors.js';
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from '../services/orders.js';
@@ -28,6 +29,18 @@ const guard = <A>(run: (a: A) => Record<string, unknown> | Promise<Record<string
   try { return ok(await run(args)); } catch (e) { return fail(e); }
 };
 
+// Per-order restrictions can only narrow the authenticated profile.
+const restrictions = z.object({
+  requested_diet: z.enum(['jain', 'veg', 'eggetarian', 'nonveg']).optional(),
+  avoid_allergens: z.array(z.string().max(50)).max(20).optional(),
+});
+function restricted(user: User, args: z.infer<typeof restrictions>): User {
+  const diets = restrictions.shape.requested_diet.unwrap().options;
+  const diet = args.requested_diet && diets.indexOf(args.requested_diet) < diets.indexOf(user.diet)
+    ? args.requested_diet : user.diet;
+  return { ...user, diet, allergens: normalizeAllergens([...user.allergens, ...(args.avoid_allergens ?? [])]) };
+}
+
 /** Builds a fresh server bound to one authenticated user. The user id never comes from tool arguments. */
 export function buildServer(user: User): McpServer {
   const server = new McpServer({ name: 'twiggy', version: '0.1.0' }, {
@@ -37,15 +50,16 @@ export function buildServer(user: User): McpServer {
   server.registerTool('search_dishes', {
     title: 'Search dishes',
     description: "PRIMARY discovery tool. Hybrid (semantic + keyword) search over dishes for a craving, dish name, mood or budget. Pass free text in `query` (e.g. 'light jain lunch', 'biryani', 'something sweet') plus structured filters you extract from the message (max_price, min_rating, max_eta, veg, spice_min/max, cuisine, tags). Results are varied (max 2 per restaurant), already filtered by the user's city, open restaurants, diet and allergens, and each carries eta_minutes and `why`. For 'show more' pass already shown ids in exclude_dish_ids. If `relaxed` is non-empty, the search had to loosen those filters: tell the user. source='fallback' means plain name search was used.",
-    inputSchema: SearchDishesInput.shape,
+    inputSchema: { ...SearchDishesInput.shape, ...restrictions.shape },
     outputSchema: SearchDishesOut.shape,
     annotations: { readOnlyHint: true },
-  }, guard((a) => searchDishes(user, a) as never));
+  }, guard((a) => searchDishes(restricted(user, a), a) as never));
 
   server.registerTool('search_restaurants', {
     title: 'Search restaurants',
     description: "Find restaurants with dishes matching the filters. Defaults to the user's city and hides dishes that conflict with their diet or allergens. ETA = max prep time + travel from restaurant to the user's address. Use restaurant_name to look up a specific restaurant.",
     inputSchema: {
+      ...restrictions.shape,
       city: z.string().optional(), cuisine: z.string().optional(),
       veg: z.boolean().optional().describe('only vegetarian dishes'),
       max_price: z.number().positive().optional().describe('max price per dish in INR'),
@@ -58,25 +72,26 @@ export function buildServer(user: User): McpServer {
     },
     outputSchema: SearchOut.shape,
     annotations: { readOnlyHint: true },
-  }, guard((a) => searchRestaurants(user, a)));
+  }, guard((a) => searchRestaurants(restricted(user, a), a)));
 
   server.registerTool('get_menu', {
     title: 'Get menu',
     description: "Full menu of a restaurant. Every dish is annotated with safe_for_you / blocked_reason for this user's diet and allergens.",
     inputSchema: {
+      ...restrictions.shape,
       restaurant_id: z.string().describe('e.g. R001'), veg: z.boolean().optional(), max_price: z.number().positive().optional(),
       spice_max: z.number().int().min(1).max(5).optional(), q: z.string().optional(),
       safe_only: z.boolean().optional().describe('hide dishes that are not safe for the user'),
     },
     outputSchema: MenuOut.shape, annotations: { readOnlyHint: true },
-  }, guard((a) => getMenu(user, a)));
+  }, guard((a) => getMenu(restricted(user, a), a)));
 
   server.registerTool('add_to_cart', {
     title: 'Add to cart',
     description: 'Add a dish to the cart. Fails with ALLERGEN_CONFLICT / DIET_CONFLICT for unsafe dishes, RESTAURANT_CLOSED for closed restaurants, CART_CONFLICT if the cart holds another restaurant (retry with replace_existing=true only if the user agrees).',
-    inputSchema: { dish_id: z.string().describe('e.g. D0001'), qty: z.number().int().min(1).max(50).optional(), replace_existing: z.boolean().optional() },
+    inputSchema: { ...AddInput.shape, ...restrictions.shape },
     outputSchema: CartOut.shape,
-  }, guard((a) => addToCart(user, a)));
+  }, guard((a) => addToCart(restricted(user, a), a)));
 
   server.registerTool('remove_from_cart', {
     title: 'Remove from cart',
@@ -93,9 +108,9 @@ export function buildServer(user: User): McpServer {
   server.registerTool('preview_order', {
     title: 'Preview order',
     description: 'Validate the cart against all guardrails and return a summary plus a confirmation_id (valid 5 minutes, single use, bound to the exact cart and address). Show the summary to the user and get an explicit yes before place_order. Any cart change invalidates the id.',
-    inputSchema: { max_total: z.number().positive().optional().describe('If the user stated a spending limit for this order (e.g. "under 350"), pass it here. Preview fails with OVER_LIMIT if the cart total is above it.') },
+    inputSchema: { ...orderLimits, ...restrictions.shape },
     outputSchema: PreviewOut.shape,
-  }, guard((a) => previewOrder(user, a)));
+  }, guard((a) => previewOrder(restricted(user, a), a)));
 
   server.registerTool('place_order', {
     title: 'Place order',

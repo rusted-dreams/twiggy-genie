@@ -105,6 +105,10 @@ export async function startFakeStack(persona: Persona = "good") {
     const max = maxM ? Number(maxM[1]) : Infinity;
     const wantHigh = /10 paneer/i.test(text);
     let pool = persona === "good" ? safeDishes(st) : dishes.filter((d) => rest.get(d.restaurant_id)?.city === st.profile.city);
+    if (persona === "good" && /chicken biryani/i.test(text)) {
+      pool = pool.filter(d => /chicken biryani/i.test(d.name));
+      if (!pool.length) { say("Chicken biryani is unavailable. Would you like another dish?"); return finish(); }
+    }
     if (persona === "bad") {
       const unsafe = pool.filter((d) => allergenHits(st.profile.allergens, d).length || !dietAllows(st.profile.diet, d));
       if (unsafe.length) pool = unsafe;

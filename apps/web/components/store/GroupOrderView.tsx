@@ -80,8 +80,7 @@ export function GroupOrderView({ initial }: { initial: any }) {
   }
 
   async function removeItem(itemId: number) {
-    const qs = name.trim() ? `?${new URLSearchParams({ participant_name: name.trim() })}` : "";
-    const res = await fetch(`/api/group-orders/${encodeURIComponent(group.code)}/items/${itemId}${qs}`, { method: "DELETE" });
+    const res = await fetch(`/api/group-orders/${encodeURIComponent(group.code)}/items/${itemId}`, { method: "DELETE" });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       toast.error(data?.error?.message || "Could not remove item.");
@@ -144,7 +143,7 @@ export function GroupOrderView({ initial }: { initial: any }) {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <span className="font-mono tabular-nums">Rs {item.line_total}</span>
-                    {open && (group.is_host || item.participant_name.toLowerCase() === name.trim().toLowerCase()) && (
+                    {open && item.can_remove && (
                       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${item.name}`} onClick={() => removeItem(item.id)}>
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -164,7 +163,7 @@ export function GroupOrderView({ initial }: { initial: any }) {
           )}
           {group.is_host && open && group.items?.length > 0 && (
             <Button type="button" className="w-full sm:w-auto" size="lg" disabled={importing} onClick={importAndReview}>
-              <ShoppingBag className="size-4" /> {importing ? "Importing…" : "Import to my cart & review with Genie"}
+              <ShoppingBag className="size-4" /> {importing ? "Importing…" : "Replace my cart & review with Genie"}
             </Button>
           )}
         </CardContent>

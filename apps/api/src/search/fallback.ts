@@ -9,7 +9,7 @@ export interface FallbackResult { items: HydratedDish[]; hidden_unsafe: number; 
 /** Existing SQLite substring search (catalog.searchRestaurants), flattened to dishes. No tags, no semantics. */
 export function substringSearch(user: User | null, input: SearchDishesInput, q: string | undefined, limit: number): FallbackResult {
   const res = searchRestaurants(user, {
-    city: input.city, cuisine: input.cuisine, veg: input.veg, max_price: input.max_price, min_rating: input.min_rating,
+    city: input.city, cuisine: input.cuisine, veg: input.veg, max_price: input.max_price,
     max_eta: input.max_eta, q, spice_min: input.spice_min, spice_max: input.spice_max, limit: 25, dishes_per_restaurant: 10,
   });
   const skip = new Set(input.exclude_dish_ids ?? []);
@@ -17,7 +17,7 @@ export function substringSearch(user: User | null, input: SearchDishesInput, q: 
   for (const r of res.restaurants) {
     if (input.restaurant_id && r.id !== input.restaurant_id) continue;
     for (const d of r.matching_dishes) {
-      if (skip.has(d.id)) continue;
+      if (skip.has(d.id) || (input.min_rating != null && d.rating < input.min_rating)) continue;
       items.push({
         dish: {
           id: d.id, restaurant_id: d.restaurant_id, name: d.name, veg_type: d.veg_type, jain_friendly: d.jain_friendly,

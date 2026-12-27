@@ -209,3 +209,32 @@ describe('lifecycle simulator', () => {
     expect(code(() => cancelOrder(a.user, o3.id))).toBe('CANCEL_NOT_ALLOWED');
   });
 });
+
+describe('approval lifetime and hard cart limits', () => {
+  it('invalidates old previews even if the same cart is restored or reordered', () => {
+    const { user, d1 } = userWithCart();
+    const stale = previewOrder(user);
+    addToCart(user, { dish_id: d1.id });
+    removeFromCart(user, { dish_id: d1.id, qty: 1 });
+    expect(code(() => placeOrder(user, stale))).toBe('CART_CHANGED');
+    const other = previewOrder(user);
+    placeOrder(user, previewOrder(user));
+    addToCart(user, { dish_id: d1.id });
+    expect(code(() => placeOrder(user, other))).toBe('CART_CHANGED');
+  });
+  it('rejects a dish substitution at the same price after preview', () => {
+    const { user, d1 } = userWithCart();
+    const p = previewOrder(user);
+    getDb().prepare("UPDATE dishes SET name='Different dish' WHERE id=?").run(d1.id);
+    expect(code(() => placeOrder(user, p))).toBe('CART_CHANGED');
+  });
+  it('rolls back quantity changes, replacements and approval invalidation if a cap fails', () => {
+    const { user, d1 } = userWithCart();
+    const p = previewOrder(user);
+    const [other] = dishes("d.restaurant_id!='R001' AND d.veg_type='veg'");
+    expect(code(() => addToCart(user, { dish_id: d1.id, max_total: d1.price }))).toBe('OVER_LIMIT');
+    expect(code(() => addToCart(user, { dish_id: other.id, replace_existing: true, max_eta: 1 }))).toBe('OVER_LIMIT');
+    expect(code(() => previewOrder(user, { max_eta: 1 }))).toBe('OVER_LIMIT');
+    expect(placeOrder(user, p).total).toBe(d1.price);
+  });
+});

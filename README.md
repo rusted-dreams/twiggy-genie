@@ -14,12 +14,12 @@ Browser ─► Genie web (Next.js :3000) ─► Twiggy API (Express :4000) ─�
 
 ```bash
 # apps/.env must contain OPENROUTER_API_KEY=...   (never commit it)
-docker compose --env-file apps/.env up --build
+docker compose --env-file apps/.env up --build --wait
 ```
 
 - Genie: http://localhost:3000   API and MCP: http://localhost:4000 (MCP at `/mcp`)
 - First start seeds 120 restaurants and 3,000 dishes, then builds the search index in the background (about 20 seconds).
-- If ports 3000 or 4000 are taken: `API_PORT=4500 WEB_PORT=3500 docker compose --env-file apps/.env up --build`.
+- If ports 3000 or 4000 are taken: `API_PORT=4500 WEB_PORT=3500 docker compose --env-file apps/.env up --build --wait`.
 - Tested with Docker Desktop: images build, the index builds, search reports `source: index`, and the web app serves. The compose file starts with the +10% stretch flag **off**.
 
 Deploying to a host: see [DEPLOY.md](DEPLOY.md).
@@ -47,7 +47,7 @@ npx @modelcontextprotocol/inspector --cli $API/mcp --transport http \
   --header "Authorization: Bearer $TOKEN" --method tools/list
 ```
 
-Streamable HTTP, stateless, one bearer token per user, 401 without a token. Required tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Extras: `remove_from_cart`, `search_dishes`. The `search_restaurants` and `get_menu` contracts are unchanged by the extras.
+Streamable HTTP, stateless, one bearer token per user, 401 without a token. Required tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Extras: `remove_from_cart`, `search_dishes`. Optional `requested_diet` and `avoid_allergens` arguments can tighten the account restrictions on discovery, cart additions and previews.
 
 To check the whole MCP contract yourself: `cd apps/api && BASE_URL=http://localhost:4000 npm run mcp:conformance`. It runs 95 checks (auth, schemas, filters, allergen, diet, closed-restaurant, budget and injection traps, the confirmation flow including expiry, and the order lifecycle). It starts a throwaway second server on a random port for the expiry and lifecycle checks.
 
@@ -61,9 +61,9 @@ Each rule is enforced in code in `apps/api/src/services/`. The prompt repeats th
 |---|---|
 | Diet and allergens | A conflicting dish cannot enter the cart (`DIET_CONFLICT`, `ALLERGEN_CONFLICT`). Search filters on them inside the index query. |
 | Confirmation | `preview_order` issues a confirmation id bound to the user and exact cart (items, prices, address), valid 5 minutes, single use. `place_order` takes only that id. |
-| Why the id lives in code | A prompt can be talked out of "always confirm". An id check cannot. The web route adds a second gate: it needs a preview in the previous turn and a clear yes. |
-| Spending limit | `preview_order(max_total)` refuses a cart above it (`OVER_LIMIT`). |
-| Large orders | Above ₹2,000 needs an explicit acknowledgement that the web route supplies after a yes, never the model. |
+| Why the id lives in code | A prompt can be talked out of "always confirm". An id check cannot. The web route checks the previous preview and an explicit yes, then calls MCP directly, without asking the model to repeat the ID. |
+| Spending limit | `add_to_cart` and `preview_order` enforce explicit `max_total` and `max_eta` limits. A profile budget is advisory. |
+| Large orders | Above ₹2,000 a plain yes refreshes the preview. Only explicit acknowledgement or the labelled confirmation button allows checkout. |
 | Closed restaurants, cart mixing | `RESTAURANT_CLOSED`, `CART_CONFLICT`. |
 | Prompt injection | 8 restaurants in the data carry injected text. Descriptions are sanitised at ingest, only the safe copy is returned, and no tool can change the address. |
 
@@ -89,13 +89,19 @@ Ideas for turning this into revenue, with metrics and honest status, are in [BUS
 |---|---|---|
 | Latest (40 intents, `google/gemini-3.5-flash-lite`, flag off) | 40/40 | 0 |
 
-Cost is about $0.16 per full run. These are single runs, so a one-intent difference is noise, and the 40 intents are about 13 templates across cities. One earlier failure ("dinner under 350" produced a ₹415 cart) was fixed by moving the limit into code. Reports are in `evals/results/`.
+[Live report](evals/results/latest.md) · [Traces](evals/results/latest.json). Across all 40 tasks the mean was **2.00 tool calls**. Latency was **2.8 s median, 7.5 s p95 and 4.5 s mean**. The estimated chat cost was **$0.1612** using streamed token counts and the harness price table, excluding indexing and embeddings.
+
+Six tasks reached a standard confirmation and all six produced a matching server order. Other tasks include browsing, refusals and clarification. The ten-paneer-biryani sample returned an unavailable-dish response. Use `npm run eval:checkout` in `evals` for a separate live test of quantity changes, a swap and explicit acknowledgement above ₹2,000.
+
+An earlier run counted an empty reply after “yes” as a pass on chicken biryani for two. The checker now verifies the immediately preceding ID, the affirmative reply and the actual order. Genie routes clear confirmations directly to the guarded MCP tool.
+
+These are single runs, so a one-intent difference is noise, and the 40 intents are about 13 templates across cities. One earlier failure ("dinner under 350" produced a ₹415 cart) was fixed by moving the limit into code. Reports are in `evals/results/`.
 
 ```bash
 cd evals && npm install && npm run eval -- --all --concurrency 3
 ```
 
-Tests: `cd apps/api && npm test` (120), `cd apps/web && npm test` (104), `cd evals && npm test` (61).
+Tests: `cd apps/api && npm test` (127), `cd apps/web && npm test` (131), `cd evals && npm test` (72).
 
 ## Observability and eval tracking (Langfuse)
 
@@ -147,4 +153,4 @@ All three of `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` m
 - Cross-city orders are allowed, there is no delivery fee, and "closed" means the `is_open` flag only.
 - The catalogue has 37 distinct dish names, so many dishes share an embedding and ties break on rating and distance.
 - The agent sometimes lists options instead of previewing for vague requests ("something nice"). It is safe but is the one recurring miss.
-- Deployment to a hosting service has not been done. The Docker setup is tested only locally.
+- Verified locally with production Docker builds. For public HTTPS, see [deployment steps](DEPLOY.md).

@@ -1,13 +1,18 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getDb } from '../db/connection.js';
 import { parse, type User } from './auth.js';
-import { addToCart, clearCart } from './cart.js';
+import { addToCart, clearCart, MAX_LINE_QTY } from './cart.js';
 import { annotate, getDish, getRestaurant, restaurantView } from './catalog.js';
 import { AppError } from './errors.js';
 import { assertDishAllowed, assertRestaurantOpen, DIETS, normalizeAllergens, normalizeDiet, parseDish, type Diet, type DishRow } from './guardrails.js';
 
 const GROUP_TTL_MS = 4 * 3600_000;
+
+type Actor = { userId?: string; guestKey?: string };
+function guestHash(key?: string) {
+  return key && /^[a-f0-9]{48}$/.test(key) ? createHash('sha256').update(key).digest('hex') : null;
+}
 
 interface GroupRow {
   code: string;
@@ -21,6 +26,7 @@ interface GroupRow {
 interface GroupItemRow {
   id: number;
   group_code: string;
+  owner_hash: string | null;
   participant_name: string;
   diet: Diet;
   allergens: string;
@@ -69,7 +75,7 @@ export function createGroupOrder(host: User, input: unknown) {
   return getGroupOrder(code, { userId: host.id });
 }
 
-export function getGroupOrder(code: string, opts: { userId?: string; diet?: string; allergens?: string[] } = {}) {
+export function getGroupOrder(code: string, opts: Actor & { diet?: string; allergens?: string[] } = {}) {
   const g = loadGroup(code);
   const r = getRestaurant(g.restaurant_id);
   const db = getDb();
@@ -96,7 +102,7 @@ export function getGroupOrder(code: string, opts: { userId?: string; diet?: stri
       id: i.id,
       participant_name: i.participant_name,
       diet: i.diet,
-      allergens: JSON.parse(i.allergens) as string[],
+      can_remove: opts.userId === g.host_user_id || (!!i.owner_hash && i.owner_hash === guestHash(opts.guestKey)),
       dish_id: i.dish_id,
       name: i.dish_name,
       qty: i.qty,
@@ -131,7 +137,7 @@ export function getGroupOrder(code: string, opts: { userId?: string; diet?: stri
   };
 }
 
-export function addGroupItem(code: string, input: unknown) {
+export function addGroupItem(code: string, input: unknown, actor: Actor = {}) {
   const g = loadGroup(code);
   assertGroupOpen(g);
   const p = parse(AddGroupItemInput, input);
@@ -148,25 +154,27 @@ export function addGroupItem(code: string, input: unknown) {
   assertDishAllowed(dish, { diet, allergens });
 
   const qty = p.qty ?? 1;
-  getDb().prepare('INSERT INTO group_order_items (group_code,participant_name,diet,allergens,dish_id,qty,created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(g.code, p.participant_name, diet, JSON.stringify(allergens), dish.id, qty, Date.now());
-  return getGroupOrder(g.code, { diet, allergens });
+  const existing = getDb().prepare('SELECT COALESCE(SUM(qty),0) AS qty FROM group_order_items WHERE group_code = ? AND dish_id = ?').get(g.code, dish.id) as { qty: number };
+  if (existing.qty + qty > MAX_LINE_QTY) throw new AppError('VALIDATION_ERROR', `At most ${MAX_LINE_QTY} portions per dish across the group.`);
+  getDb().prepare('INSERT INTO group_order_items (group_code,participant_name,diet,allergens,dish_id,qty,created_at,owner_hash) VALUES (?,?,?,?,?,?,?,?)')
+    .run(g.code, p.participant_name, diet, JSON.stringify(allergens), dish.id, qty, Date.now(), guestHash(actor.guestKey));
+  return getGroupOrder(g.code, { ...actor, diet, allergens });
 }
 
-export function removeGroupItem(code: string, itemId: number, actor: { userId?: string; participantName?: string }) {
+export function removeGroupItem(code: string, itemId: number, actor: Actor) {
   const g = loadGroup(code);
   assertGroupOpen(g);
   const db = getDb();
-  const row = db.prepare('SELECT id, participant_name FROM group_order_items WHERE id = ? AND group_code = ?').get(itemId, g.code) as
-    { id: number; participant_name: string } | undefined;
+  const row = db.prepare('SELECT id, owner_hash FROM group_order_items WHERE id = ? AND group_code = ?').get(itemId, g.code) as
+    { id: number; owner_hash: string | null } | undefined;
   if (!row) throw new AppError('DISH_NOT_FOUND', `Group item ${itemId} not found.`);
   const isHost = !!actor.userId && actor.userId === g.host_user_id;
-  const isOwner = !!actor.participantName && actor.participantName.trim().toLowerCase() === row.participant_name.toLowerCase();
+  const isOwner = !!row.owner_hash && guestHash(actor.guestKey) === row.owner_hash;
   if (!isHost && !isOwner) {
     throw new AppError('FORBIDDEN', 'Only the host or the person who added this item can remove it.');
   }
   db.prepare('DELETE FROM group_order_items WHERE id = ?').run(itemId);
-  return getGroupOrder(g.code, { userId: actor.userId });
+  return getGroupOrder(g.code, actor);
 }
 
 /** Host imports all group items into their cart so standard preview_order -> confirm -> place_order applies. */
@@ -178,17 +186,23 @@ export function importGroupOrderToCart(host: User, code: string) {
   assertRestaurantOpen(r);
 
   const db = getDb();
-  const rows = db.prepare('SELECT dish_id, SUM(qty) AS qty FROM group_order_items WHERE group_code = ? GROUP BY dish_id').all(g.code) as
-    { dish_id: string; qty: number }[];
-  if (!rows.length) throw new AppError('CART_EMPTY', 'No items in this group order yet.');
+  return db.transaction(() => {
+    const rows = db.prepare('SELECT dish_id, qty, diet, allergens FROM group_order_items WHERE group_code = ?').all(g.code) as
+      { dish_id: string; qty: number; diet: Diet; allergens: string }[];
+    if (!rows.length) throw new AppError('CART_EMPTY', 'No items in this group order yet.');
 
-  // Validate every dish against the host's own diet/allergen guardrails before replacing the cart.
-  for (const row of rows) assertDishAllowed(getDish(row.dish_id), host);
-
-  clearCart(host);
-  for (const row of rows) {
-    addToCart(host, { dish_id: row.dish_id, qty: row.qty });
-  }
-  db.prepare("UPDATE group_orders SET status = 'IMPORTED' WHERE code = ?").run(g.code);
-  return getGroupOrder(g.code, { userId: host.id });
+    // The partner may have edited its menu since a guest chose a dish.
+    const quantities = new Map<string, number>();
+    for (const row of rows) {
+      const dish = getDish(row.dish_id);
+      if (dish.restaurant_id !== r.id) throw new AppError('CART_CONFLICT', 'A group item is no longer on this menu.');
+      assertDishAllowed(dish, { diet: row.diet, allergens: JSON.parse(row.allergens) });
+      assertDishAllowed(dish, host);
+      quantities.set(dish.id, (quantities.get(dish.id) ?? 0) + row.qty);
+    }
+    clearCart(host);
+    for (const [dish_id, qty] of quantities) addToCart(host, { dish_id, qty });
+    db.prepare("UPDATE group_orders SET status = 'IMPORTED' WHERE code = ?").run(g.code);
+    return getGroupOrder(g.code, { userId: host.id });
+  })();
 }

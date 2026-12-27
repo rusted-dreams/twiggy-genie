@@ -22,7 +22,7 @@ export type SearchDishesInput = z.infer<typeof SearchDishesInput>;
 /** Diet mapping (same rules as guardrails.dishBlock), expressed as index filters. */
 export function dietFilter(diet: User['diet'], veg?: boolean): Pick<HardFilter, 'veg_types' | 'jain_friendly'> {
   const out: Pick<HardFilter, 'veg_types' | 'jain_friendly'> = {};
-  if (diet === 'jain') out.jain_friendly = true;
+  if (diet === 'jain') { out.jain_friendly = true; out.veg_types = ['veg']; }
   else if (diet === 'veg') out.veg_types = ['veg'];
   else if (diet === 'eggetarian') out.veg_types = ['veg', 'egg'];
   if (veg) out.veg_types = ['veg'];

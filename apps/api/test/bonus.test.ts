@@ -112,3 +112,20 @@ describe('Group orders', () => {
     expect((await post(`/api/group-orders/${created.code}/items`, { participant_name: 'Late', dish_id: vegDish.id })).status).toBe(409);
   });
 });
+
+it('a guest needs their private key to remove an item, even with the correct display name', async () => {
+  const host = await (await post('/api/eval/token', {})).json();
+  const { code } = await (await post('/api/group-orders', { restaurant_id: 'R001' }, host.token)).json();
+  const path = '/api/group-orders/' + code + '/items';
+  const headers = { 'X-Group-Key': 'b'.repeat(48), 'Content-Type': 'application/json' };
+  const add = (qty: number) => fetch(srv.url + path, { method: 'POST', headers,
+    body: JSON.stringify({ dish_id: 'D0001', participant_name: 'Priya', qty }) });
+  const item = (await (await add(20)).json()).items[0];
+  expect(item.can_remove).toBe(true);
+  expect(item.allergens).toBeUndefined();
+  const remove = path + '/' + item.id;
+  expect((await del(remove + '?participant_name=Priya')).status).toBe(403);
+  expect((await add(20)).status).toBe(201);
+  expect((await add(20)).status).toBe(400);
+  expect((await fetch(srv.url + remove, { method: 'DELETE', headers })).status).toBe(200);
+});

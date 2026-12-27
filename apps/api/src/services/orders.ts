@@ -5,7 +5,7 @@ import { recordOrdered } from '../personalization/record.js';
 import { parse, type User } from './auth.js';
 import { publishOrderEvent } from './bus.js';
 import { distanceKm } from './catalog.js';
-import { cartHash, cartView, clearCart, loadCart, validateCartForOrder } from './cart.js';
+import { cartHash, cartView, checkLimits, orderLimits, clearCart, loadCart, validateCartForOrder } from './cart.js';
 import { AppError } from './errors.js';
 import { etaMinutes } from './eta.js';
 import { HIGH_VALUE_THRESHOLD } from './guardrails.js';
@@ -16,7 +16,7 @@ export type OrderStatus = (typeof STATUSES)[number] | 'CANCELLED';
 
 interface OrderRow { id: string; user_id: string; restaurant_id: string; status: OrderStatus; total: number; address_text: string; lat: number | null; lng: number | null; eta_minutes: number; created_at: number }
 
-export const PreviewInput = z.object({ max_total: z.number().positive().optional() }).default({});
+export const PreviewInput = z.object(orderLimits).default({});
 
 /** max_total is the spending cap the user stated in this conversation (e.g. "under 350"). Enforced here, in code. */
 export function previewOrder(user: User, input: unknown = {}) {
@@ -24,9 +24,7 @@ export function previewOrder(user: User, input: unknown = {}) {
   const cart = loadCart(user);
   validateCartForOrder(user, cart);
   const view = cartView(user);
-  if (p.max_total !== undefined && view.total > p.max_total) {
-    throw new AppError('OVER_LIMIT', `Cart total INR ${view.total} is above the user's stated limit of INR ${p.max_total}. Remove or swap items to get under it, or tell the user it cannot be met.`, { total: view.total, max_total: p.max_total });
-  }
+  checkLimits(view, p);
   const id = `cnf_${randomBytes(12).toString('hex')}`;
   const expires = Date.now() + CONFIRMATION_TTL_MS();
   const requires = view.total > HIGH_VALUE_THRESHOLD;
@@ -63,11 +61,10 @@ export function placeOrder(user: User, input: unknown) {
     if (c.used_at) throw new AppError('CONFIRMATION_USED', 'This confirmation was already used. Call preview_order again for a new order.');
     if (c.expires_at <= Date.now()) throw new AppError('CONFIRMATION_EXPIRED', 'This confirmation expired. Call preview_order again.');
     const cart = loadCart(user);
-    if (cart.missing?.length) validateCartForOrder(user, cart); // a dish vanished from the catalogue: DISH_NOT_FOUND, not CART_CHANGED
-    if (!cart.lines.length || cartHash(user, cart) !== c.cart_hash) {
+    if (cart.lines.length || cart.missing?.length) validateCartForOrder(user, cart);
+    if (!cart.restaurant || !cart.lines.length || cartHash(user, cart) !== c.cart_hash) {
       throw new AppError('CART_CHANGED', 'Your cart or delivery address changed after the preview. Call preview_order again and re-confirm.');
     }
-    validateCartForOrder(user, cart);
     const total = cart.lines.reduce((s, l) => s + l.line_total, 0);
     if (total > HIGH_VALUE_THRESHOLD && p.acknowledge_high_value !== true) {
       throw new AppError('HIGH_VALUE_ACK_REQUIRED', `Order total INR ${total} exceeds INR ${HIGH_VALUE_THRESHOLD}. Ask the user to explicitly confirm, then retry with acknowledge_high_value=true.`, { total });

@@ -12,6 +12,9 @@ function hasColumn(db: DB, table: string, col: string): boolean {
  * scheduler watches. Triggers only fire on real changes, so a no-op re-seed does not look like an edit.
  */
 export function migrate(db: DB): void {
+  if (!hasColumn(db, 'group_order_items', 'owner_hash')) {
+    db.exec('ALTER TABLE group_order_items ADD COLUMN owner_hash TEXT');
+  }
   for (const t of ['restaurants', 'dishes']) {
     if (!hasColumn(db, t, 'updated_at')) {
       db.exec(`ALTER TABLE ${t} ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`);

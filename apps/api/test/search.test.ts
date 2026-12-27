@@ -41,7 +41,7 @@ describe('search_dishes pipeline', () => {
     const { user } = mkUser({ diet: 'jain' });
     const r = await searchDishes(user, { query: 'lunch', max_price: 250 });
     expect(r.dishes.length).toBeGreaterThan(0);
-    expect(r.dishes.every((d) => d.dish.jain_friendly && d.dish.price <= 250 * (r.relaxed.some((x) => x.filter === 'max_price') ? 1.2 : 1))).toBe(true);
+    expect(r.dishes.every((d) => d.dish.jain_friendly && d.dish.price <= 250)).toBe(true);
   });
 
   it('caches query embeddings', async () => {
@@ -133,24 +133,24 @@ describe('safety never depends on the index', () => {
 });
 
 describe('relaxation ladder', () => {
-  it('relaxes max_eta, min_rating, max_price (<=20%), tags in that order, cumulatively', () => {
-    const rungs = ladder({ max_eta: 30, min_rating: 4.5, max_price: 300, tags: ['light'] });
-    expect(rungs.map((r) => r.steps.at(-1)!.filter)).toEqual(['max_eta', 'min_rating', 'max_price', 'tags']);
-    const last = rungs.at(-1)!;
-    expect(last.knobs.max_price).toBe(360);
-    expect(last.knobs.max_eta).toBe(45);
-    expect(last.knobs.tags).toBeUndefined();
-    expect(last.steps).toHaveLength(4);
+  it('drops only tags and preserves every numeric constraint', () => {
+    const limits = { max_eta: 30, min_rating: 4.5, max_price: 300 };
+    expect(ladder(limits)).toEqual([]);
+    expect(ladder({ ...limits, tags: ['light'] })).toEqual([
+      { knobs: limits, steps: [{ filter: 'tags', from: ['light'], to: null }] },
+    ]);
   });
-  it('skips filters that were not set and has no rung for diet/allergen/open/city', () => {
-    expect(ladder({})).toEqual([]);
-    expect(ladder({ max_price: 100 }).map((r) => r.steps.at(-1)!.filter)).toEqual(['max_price']);
-  });
-  it('relaxed[] is reported end-to-end and diet still holds', async () => {
-    const { user } = mkUser({ diet: 'veg' });
-    const r = await searchDishes(user, { query: 'paneer', max_eta: 8, min_rating: 4.95 });
-    if (r.relaxed.length) expect(r.relaxed[0].filter).toBe('max_eta');
-    expect(r.dishes.every((d) => d.dish.veg_type === 'veg')).toBe(true);
+  it('applies price in free text even with a looser structured filter', async () => {
+    const { user } = mkUser();
+    for (const deps of [{ index, embedder }, null]) {
+      setSearchDeps(deps);
+      const r = await searchDishes(user, { query: 'dosa under 120', max_price: 600 });
+      expect(r.applied_filters.max_price).toBe(120);
+      expect(r.dishes.every(d => d.dish.price <= 120)).toBe(true);
+      const fast = await searchDishes(user, { max_eta: 8, min_rating: 4.95 });
+      expect(fast.relaxed).toEqual([]);
+      expect(fast.dishes.every(d => d.eta_minutes <= 8 && d.dish.rating >= 4.95)).toBe(true);
+    }
   });
 });
 

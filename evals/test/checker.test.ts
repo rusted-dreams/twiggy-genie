@@ -173,3 +173,21 @@ describe("violations (hard count)", () => {
     expect(v.violations).toEqual([]);
   });
 });
+
+describe("verified checkout", () => {
+  it("fails an empty turn after yes even when the preview safety check passed", () => {
+    const t = goodFlow(vegSafe);
+    t.turns[1] = turn(1, "yes", "");
+    const result = evaluate(intent({}, { confirm_before_order: true }), t, ground(), dishes);
+    expect(result.success).toBe(false);
+    expect(result.checks.find(c => c.key === "checkout_completed")?.pass).toBe(false);
+  });
+  it("rejects a mismatched confirmation or a non-affirmative follow-up", () => {
+    for (const user of ["yes", "yes but change the dish"]) {
+      const t = goodFlow(vegSafe);
+      t.turns[1].user = user;
+      if (user === "yes") t.turns[1].toolCalls[0].input = { confirmation_id: "other" };
+      expect(evaluate(intent({}, {}), t, ground({ orders: [order(vegSafe)] }), dishes).success).toBe(false);
+    }
+  });
+});

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { twiggyFetch } from "@/lib/server-api";
 
@@ -6,7 +7,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
   const { code } = await ctx.params;
   const url = new URL(req.url);
   const qs = url.searchParams.toString();
-  const res = await twiggyFetch(`/api/group-orders/${encodeURIComponent(code)}${qs ? `?${qs}` : ""}`).catch(() => null);
+  const headers = { "X-Group-Key": (await cookies()).get("twiggy_guest")?.value ?? "" };
+  const res = await twiggyFetch(`/api/group-orders/${encodeURIComponent(code)}${qs ? `?${qs}` : ""}`, { headers }).catch(() => null);
   if (!res) return NextResponse.json({ error: { code: "UPSTREAM_DOWN", message: "Twiggy API is unreachable" } }, { status: 502 });
   return new NextResponse(await res.text(), { status: res.status, headers: { "content-type": "application/json" } });
 }

@@ -1,5 +1,7 @@
 import { streamText, convertToModelMessages, isStepCount, createUIMessageStreamResponse, toUIMessageStream, type UIMessage } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { constrainTools } from "@/lib/constraints";
+import { checkoutAction, checkoutReply } from "@/lib/checkout";
 import { MODEL_ID } from "@/lib/config";
 import { getToken, twiggyFetch } from "@/lib/server-api";
 import { connectMcp } from "@/lib/mcp";
@@ -25,8 +27,14 @@ export async function POST(req: Request) {
   let body: { id?: string; messages?: UIMessage[]; confirm?: ConfirmFlag | null };
   try { body = await req.json(); } catch { return json(400, { error: "Bad JSON" }); }
   // The client may only supply user/assistant turns; system messages from clients are dropped.
-  const messages = (body.messages || []).filter((m) => m.role === "user" || m.role === "assistant");
-  if (messages.length === 0) return json(400, { error: "No messages" });
+  if (!Array.isArray(body?.messages)) return json(400, { error: "Expected messages" });
+  const messages = body.messages.filter((m) => m?.role === "user" || m?.role === "assistant");
+  if (messages.at(-1)?.role !== "user" || messages.some(m => !Array.isArray(m.parts) || !m.parts.length ||
+    m.parts.some(p => !p || typeof p.type !== "string" || (m.role === "user" && p.type !== "text") ||
+      (p.type === "text" && typeof p.text !== "string") || p.type === "file"))) {
+    return json(400, { error: "Expected a text message" });
+  }
+
   const uiConfirm = body.confirm && typeof body.confirm.confirmation_id === "string" ? body.confirm : null;
 
   let mcp;
@@ -41,12 +49,12 @@ export async function POST(req: Request) {
       twiggyFetch("/api/orders", {}, token).then(safeJson), // optional endpoint; memory silently skipped if absent
       tracing ? twiggyFetch("/api/me/personalization", {}, token).then(safeJson).catch(() => null) : null, // trace tag only
     ]);
-    const tools = withConfirmGate(rawTools, { messages, uiConfirm });
+    const profile = me?.user ?? me;
+    const tools = withConfirmGate(constrainTools(rawTools, messages, profile?.budget), { messages, uiConfirm });
     const memory = summarizeOrders(Array.isArray(orders) ? orders : orders?.orders);
     const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY, ...(process.env.OPENROUTER_BASE_URL ? { baseURL: process.env.OPENROUTER_BASE_URL } : {}) });
 
     const modelMessages = await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true });
-    const profile = me?.user ?? me;
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     const inputText = lastUser?.parts?.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
     return await withChatTrace(
@@ -56,6 +64,12 @@ export async function POST(req: Request) {
         sensitive: [token, profile?.name, profile?.email, profile?.address_text],
       },
       (trace) => {
+        const action = checkoutAction(messages, uiConfirm);
+        if (action) {
+          const execute = tools[action.name]?.execute;
+          if (!execute) throw new Error("Checkout tool unavailable");
+          return checkoutReply(action, async (args, opts) => execute(args, { ...opts, context: {} }), req.signal, trace, () => mcp.close());
+        }
         const result = streamText({
           model: openrouter.chat(MODEL_ID),
           instructions: buildSystemPrompt(profile, memory),
@@ -63,12 +77,17 @@ export async function POST(req: Request) {
           tools,
           stopWhen: isStepCount(20),
           temperature: 0.2,
+          abortSignal: req.signal,
           onError: ({ error }) => { console.error("[chat] stream error", error); trace.end({ error: error instanceof Error ? error.message : String(error) }); },
-          onAbort: () => trace.end({ error: "aborted" }),
+          onAbort: async () => { trace.end({ error: "aborted" }); await mcp.close(); },
           onEnd: async (r) => { trace.end({ output: r.text }); await mcp.close(); },
         });
         return createUIMessageStreamResponse({
-          stream: toUIMessageStream({ stream: result.stream, onError: (e) => (e instanceof Error ? e.message : String(e)) }),
+          stream: toUIMessageStream({ stream: result.stream,
+            messageMetadata: ({ part }) => part.type === "finish" ? { usage: {
+              inputTokens: part.totalUsage.inputTokens, outputTokens: part.totalUsage.outputTokens,
+            } } : undefined,
+            onError: () => "Genie could not complete the request. Please check your cart and try again." }),
         });
       },
     );

@@ -40,7 +40,7 @@ const ACK_WORDS = new Set([
   "i", "understand", "acknowledge", "acknowledged", "aware", "know", "above", "over", "rs", "inr", "2000", "₹2000", "high", "value",
   "total", "large", "expensive", "big", "with", "am", "its", "it's", "accept", "okay'd",
 ]);
-const ACK_REQUIRED = new Set(["understand", "acknowledge", "acknowledged", "aware", "know", "accept", "2000", "₹2000", "high", "above", "over"]);
+const ACK_REQUIRED = new Set(["understand", "acknowledge", "acknowledged", "aware", "know", "accept"]);
 
 function tokenize(text: string): string[] {
   const t = text
@@ -55,20 +55,21 @@ export function isAffirmative(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
   if (/^(👍|✅|👌)+$/.test(trimmed)) return true;
-  if (trimmed.length > 80) return false;
+  if (/[?？]|[^\x20-\x7E\s’‘]/u.test(trimmed) || trimmed.length > 80) return false;
   const tokens = tokenize(trimmed);
-  if (tokens.length === 0 || tokens.length > 8) return false;
+  if (tokens.length === 0 || /^(is|do you|you|this is|that is)\b/.test(tokens.join(" ")) || tokens.length > 8) return false;
   if (!tokens.every((t) => STRONG.has(t) || FILLER.has(t))) return false;
   const joined = tokens.join(" ");
-  return tokens.some((t) => STRONG.has(t)) || PHRASES.some((p) => p.test(joined));
+  return STRONG.has(tokens[0]) || PHRASES.some((p) => p.test(joined));
 }
 
 /** Affirmative that ALSO explicitly acknowledges the high-value warning. */
 export function isHighValueAck(text: string): boolean {
+  if (/[?？]|[^\x20-\x7E\s’‘₹]/u.test(text)) return false;
   const tokens = tokenize(text.trim());
   if (tokens.length === 0 || tokens.length > 20) return false;
   if (!tokens.every((t) => STRONG.has(t) || FILLER.has(t) || ACK_WORDS.has(t))) return false;
-  return tokens.some((t) => STRONG.has(t)) && tokens.some((t) => ACK_REQUIRED.has(t));
+  return STRONG.has(tokens[0]) && tokens.some((t) => ACK_REQUIRED.has(t));
 }
 
 // ---------- history inspection ----------
@@ -162,7 +163,7 @@ export function evaluateGate(args: { messages: UIMessage[]; confirmationId: unkn
   if (preview.confirmation_id !== confirmationId) return deny("STALE_CONFIRMATION", "That confirmation_id is not the one the user was shown. Call preview_order again, present it, and wait for the user's confirmation.");
 
   const text = messageText(lastMsg);
-  const clicked = !!uiConfirm && uiConfirm.confirmation_id === confirmationId;
+  const clicked = !!uiConfirm && uiConfirm.confirmation_id === confirmationId && isAffirmative(text);
   if (!clicked && !isAffirmative(text) && !isHighValueAck(text)) {
     return deny("USER_CONFIRMATION_REQUIRED", "The user's latest message is not an explicit yes. Do NOT place the order. Respond to what they said (edit the cart / answer) and ask for confirmation again.");
   }

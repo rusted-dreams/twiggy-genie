@@ -67,7 +67,7 @@ export const SearchDishesOut = z.object({
   })),
   total_considered: z.number().describe('candidates examined before grouping'),
   hidden_unsafe_count: z.number().describe('candidates dropped by the diet/allergen guardrail'),
-  relaxed: z.array(z.object({ filter: z.enum(['max_eta', 'min_rating', 'max_price', 'tags']), from: z.unknown(), to: z.unknown() }))
+  relaxed: z.array(z.object({ filter: z.literal('tags'), from: z.unknown(), to: z.unknown() }))
     .describe('filters that were loosened to find results: tell the user honestly'),
   applied_filters: z.record(z.unknown()),
   source: z.enum(['index', 'fallback']),

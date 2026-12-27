@@ -131,19 +131,19 @@ export function restRouter(): Router {
     res.json(contextualSuggestions(me(req), { weather: req.query.weather, hour: hourRaw, limit: limitRaw }));
   });
 
+  const groupActor = (req: Request) => ({ userId: me(req)?.id, guestKey: req.get('X-Group-Key') });
   // Group orders (shared link; host imports into their cart and completes preview_order -> confirm -> place_order)
   r.post('/group-orders', requireUser, (req, res) => { res.status(201).json(createGroupOrder(me(req), req.body)); });
   r.get('/group-orders/:code', optionalUser, (req, res) => {
     const allergens = typeof req.query.allergens === 'string' ? req.query.allergens.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
     const diet = typeof req.query.diet === 'string' ? req.query.diet : undefined;
-    res.json(getGroupOrder(String(req.params.code), { userId: me(req)?.id, diet, allergens }));
+    res.json(getGroupOrder(String(req.params.code), { ...groupActor(req), diet, allergens }));
   });
-  r.post('/group-orders/:code/items', (req, res) => { res.status(201).json(addGroupItem(String(req.params.code), req.body)); });
+  r.post('/group-orders/:code/items', optionalUser, (req, res) => { res.status(201).json(addGroupItem(String(req.params.code), req.body, groupActor(req))); });
   r.delete('/group-orders/:code/items/:itemId', optionalUser, (req, res) => {
     const itemId = Number(req.params.itemId);
     if (!Number.isInteger(itemId) || itemId <= 0) throw new AppError('VALIDATION_ERROR', 'Invalid item id.');
-    const participantName = typeof req.query.participant_name === 'string' ? req.query.participant_name : (typeof req.body?.participant_name === 'string' ? req.body.participant_name : undefined);
-    res.json(removeGroupItem(String(req.params.code), itemId, { userId: me(req)?.id, participantName }));
+    res.json(removeGroupItem(String(req.params.code), itemId, groupActor(req)));
   });
   r.post('/group-orders/:code/import', requireUser, (req, res) => { res.json(importGroupOrderToCart(me(req), String(req.params.code))); });
   r.get('/orders', requireUser, (req, res) => { res.json({ orders: listOrders(me(req)) }); });

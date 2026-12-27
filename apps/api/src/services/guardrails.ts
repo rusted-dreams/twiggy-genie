@@ -38,11 +38,14 @@ const ALLERGEN_ALIASES: Record<string, string> = {
 };
 export function normalizeAllergen(a: string): string {
   const s = a.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  return ALLERGEN_ALIASES[s] ?? ALLERGEN_ALIASES[s.replace(/_/g, '')] ?? s;
+  const compact = s.replace(/_/g, '');
+  if (Object.hasOwn(ALLERGEN_ALIASES, s)) return ALLERGEN_ALIASES[s];
+  return Object.hasOwn(ALLERGEN_ALIASES, compact) ? ALLERGEN_ALIASES[compact] : s;
 }
 export function normalizeAllergens(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
-  return [...new Set(list.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map(normalizeAllergen))];
+  return [...new Set(list.filter((x): x is string => typeof x === 'string' && x.trim() !== '').flatMap((a) =>
+    /^nuts?$/i.test(a.trim()) ? ['tree_nut', 'peanut'] : [normalizeAllergen(a)]))];
 }
 
 export interface Profile { diet: Diet; allergens: string[] }
@@ -58,7 +61,7 @@ export function dishBlock(dish: Dish, user: Profile): Block | null {
     user.diet === 'nonveg' ||
     (user.diet === 'veg' && dish.veg_type === 'veg') ||
     (user.diet === 'eggetarian' && (dish.veg_type === 'veg' || dish.veg_type === 'egg')) ||
-    (user.diet === 'jain' && dish.jain_friendly);
+    (user.diet === 'jain' && dish.veg_type === 'veg' && dish.jain_friendly);
   if (!ok) {
     const why = user.diet === 'jain' ? 'is not Jain-friendly' : `is ${dish.veg_type === 'egg' ? 'an egg dish' : 'non-vegetarian'}`;
     return { code: 'DIET_CONFLICT', message: `"${dish.name}" ${why}, which conflicts with your ${user.diet} diet.` };

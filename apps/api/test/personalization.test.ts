@@ -85,7 +85,7 @@ describe('learning and the stretch rule', () => {
     expect(strip(r)).toBe(strip(base));
     // a LOWER stated limit than history also wins (current request overrides history)
     const low = await searchDishes(user, { query: 'dosa', max_price: 290 });
-    expect(low.dishes.every((d) => d.dish.price <= 290 * (low.relaxed.some((x) => x.filter === 'max_price') ? 1.2 : 1) && !d.stretch)).toBe(true);
+    expect(low.dishes.every((d) => d.dish.price <= 290 && !d.stretch)).toBe(true);
     // a limit written in the text counts as stated too
     const txt = await searchDishes(user, { query: 'dosa under 300' });
     expect(txt.personalized.applied).toBe(false);

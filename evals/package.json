@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "eval": "tsx run.ts",
+    "eval:checkout": "tsx checkout.ts",
     "eval:all": "tsx run.ts --all",
     "eval:dry": "tsx run.ts --dry",
     "eval:dry:bad": "tsx run.ts --dry --persona bad",
