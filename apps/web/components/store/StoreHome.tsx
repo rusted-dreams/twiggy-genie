@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, Flame, ShieldCheck, Star, X } from "lucide-react";
+import { ArrowRight, CloudRain, Flame, ShieldCheck, Snowflake, Sparkles, Star, Sun, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   anyFilter, applyPills, featuredDish, filterDishes, filterRestaurants, FILTER_CHIPS, firstName, heroSuggestion, hiddenCount, hitsToDishes,
@@ -17,7 +17,14 @@ import { RestaurantCard } from "./RestaurantCard";
 import { useSearch } from "./SearchContext";
 
 type Discover = { city: string; restaurants: Restaurant[]; dishes: Dish[] };
+type Suggestions = { title: string; subtitle: string; meal_period: string; weather: string | null; suggested_prompt: string; dishes: Dish[] };
 type InitialUser = { name?: string; city?: string; diet?: string; allergens?: string[] } | null;
+const WEATHER_OPTIONS = [
+  { key: "", label: "Auto", icon: Sparkles },
+  { key: "rainy", label: "Rainy", icon: CloudRain },
+  { key: "hot", label: "Hot", icon: Sun },
+  { key: "cold", label: "Chilly", icon: Snowflake },
+] as const;
 
 export function StoreHome({ initialUser }: { initialUser: InitialUser }) {
   const g = useGenie();
@@ -30,6 +37,8 @@ export function StoreHome({ initialUser }: { initialUser: InitialUser }) {
   // Free-text queries ("light lunch", "biriyani", "kuch meetha") use the hybrid search endpoint; chips stay client-side on top.
   const [sem, setSem] = useState<{ q: string; dishes: Dish[]; relaxed: SearchResponse["relaxed"]; notes: string[] } | null>(null);
   const [semBusy, setSemBusy] = useState(false);
+  const [weather, setWeather] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
 
   useEffect(() => { const t = setTimeout(() => setDq(q), 250); return () => clearTimeout(t); }, [q]);
   useEffect(() => {
@@ -40,6 +49,16 @@ export function StoreHome({ initialUser }: { initialUser: InitialUser }) {
       .catch(() => { if (live) { setFailed(true); toast.error("Could not load restaurants."); } });
     return () => { live = false; };
   }, []);
+
+  useEffect(() => {
+    let live = true;
+    const qs = new URLSearchParams({ limit: "3", ...(weather ? { weather } : {}) });
+    fetch(`/api/suggestions?${qs}`, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<Suggestions>) : null))
+      .then((s) => { if (live && s) setSuggestions(s); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [weather]);
 
   const freeText = !!data && isFreeText(dq, data.dishes);
   useEffect(() => {
@@ -141,13 +160,39 @@ export function StoreHome({ initialUser }: { initialUser: InitialUser }) {
           </Section>
         </>
       ) : (
-        <section aria-label={`Top rated in ${city}`} className="space-y-4">
-          <div className="flex items-center justify-between gap-3 pt-2">
-            <h2 className="flex items-center gap-3 text-[22px] font-bold tracking-tight"><Star className="size-6 text-primary" aria-hidden />Top rated in {city}</h2>
-            <span className="text-sm text-muted-foreground" data-testid="kitchen-count">{view.top!.length} kitchen{view.top!.length === 1 ? "" : "s"}</span>
-          </div>
-          {view.top!.length ? <Grid>{view.top!.map((c) => <RestaurantCard key={c.r.id} {...c} />)}</Grid> : <Empty>No kitchens match these filters.</Empty>}
-        </section>
+        <>
+          {suggestions && suggestions.dishes.length > 0 && (
+            <section aria-label={suggestions.title} className="space-y-3" data-testid="contextual-suggestions">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-[20px] font-bold tracking-tight"><Sparkles className="size-5 text-primary" aria-hidden />{suggestions.title}</h2>
+                  <p className="text-xs text-muted-foreground">{suggestions.subtitle}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Weather mood">
+                  {WEATHER_OPTIONS.map((w) => {
+                    const Icon = w.icon;
+                    const active = weather === w.key;
+                    return (
+                      <button key={w.key || "auto"} type="button" aria-pressed={active} onClick={() => setWeather(w.key)}
+                        className={cn("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition",
+                          active ? "border-primary bg-primary/15 text-primary" : "bg-card/50 text-muted-foreground hover:text-foreground")}>
+                        <Icon className="size-3.5" aria-hidden />{w.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <Grid>{suggestions.dishes.map((d) => <DishCard key={d.id} dish={d} />)}</Grid>
+            </section>
+          )}
+          <section aria-label={`Top rated in ${city}`} className="space-y-4">
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <h2 className="flex items-center gap-3 text-[22px] font-bold tracking-tight"><Star className="size-6 text-primary" aria-hidden />Top rated in {city}</h2>
+              <span className="text-sm text-muted-foreground" data-testid="kitchen-count">{view.top!.length} kitchen{view.top!.length === 1 ? "" : "s"}</span>
+            </div>
+            {view.top!.length ? <Grid>{view.top!.map((c) => <RestaurantCard key={c.r.id} {...c} />)}</Grid> : <Empty>No kitchens match these filters.</Empty>}
+          </section>
+        </>
       )}
     </div>
   );

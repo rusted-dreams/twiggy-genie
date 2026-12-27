@@ -9,7 +9,7 @@ cd apps/api
 npm install
 npm run seed      # idempotent: 120 restaurants, 3000 dishes (also runs automatically on first start if the DB is empty)
 npm start         # http://localhost:4000   (npm run dev for watch mode)
-npm test          # vitest (43 tests)
+npm test          # vitest (120+ tests)
 npm run mcp:check # drives a running server with the official MCP client
 ```
 
@@ -57,11 +57,13 @@ Errors: `isError: true` with JSON text content `{"error":{"code","message","deta
 
 ## REST (bearer auth unless noted; errors are `{error:{code,message,details?}}`)
 
-- `POST /api/auth/signup` `{email,password,name?,address_text?,lat?,lng?,city?,diet?,allergens?,budget?}`, `POST /api/auth/login` -> `{token,user}`
+- `POST /api/auth/signup` `{email,password,name?,address_text?,lat?,lng?,city?,diet?,allergens?,budget?}`, `POST /api/auth/login` -> `{token,user}`, `POST /api/auth/logout` (revokes bearer token)
 - `POST /api/eval/token` (no auth) `{diet,allergens,city,budget}` -> `{token,user}`
 - `GET|PUT /api/me` (name, address_text, lat, lng, city, diet, allergens, budget), `GET /api/me/preferences`, `POST /api/me/mcp-token`
 - `GET /api/cart`, `POST /api/cart/items` `{dish_id,qty?,replace_existing?}`, `PATCH /api/cart/items/:dishId` `{qty}` (absolute; 0 removes), `DELETE /api/cart/items/:dishId`, `DELETE /api/cart` (thin wrappers over the cart services: same guardrails as the MCP tools; none of them can place an order)
 - `GET /api/discover` (read-only storefront payload: city restaurants with min ETA + every dish with `safe_for_you`/`blocked_reason`)
+- `GET /api/suggestions` (`?weather=rainy|hot|cold|pleasant&hour=0..23&limit=6`; safe time-of-day/weather picks)
+- `POST /api/group-orders`, `GET /api/group-orders/:code`, `POST /api/group-orders/:code/items`, `DELETE /api/group-orders/:code/items/:itemId`, `POST /api/group-orders/:code/import` (shared-link group ordering; host imports into cart and completes `preview_order` -> confirm -> `place_order`)
 - `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
 - `GET /api/orders/:id/stream` SSE: `event: snapshot` then `event: status` `{order_id,status,at,order}`; closes on DELIVERED/CANCELLED. Also accepts `?token=` because `EventSource` cannot set headers.
 - `GET /api/restaurants` (same filters as `search_restaurants`, as query params; auth optional), `GET /api/restaurants/:id/menu`

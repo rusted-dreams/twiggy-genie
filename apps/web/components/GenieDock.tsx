@@ -14,7 +14,7 @@ import { useGenie } from "./GenieProvider";
 export function GenieDock() {
   const pathname = usePathname();
   const g = useGenie();
-  if (pathname === "/login") return null;
+  if (pathname === "/login" || pathname.startsWith("/group/")) return null;
   const label = g.attention === "confirm" ? "Ask Genie (waiting for your confirmation)" : g.attention === "unread" ? "Ask Genie (new reply)" : "Ask Genie";
   return (
     <>

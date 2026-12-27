@@ -74,7 +74,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [unread, setUnread] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [conflict, setConflict] = useState<{ dish: DishRef; qty: number; message: string } | null>(null);
-  const authed = pathname !== "/login";
+  const authed = pathname !== "/login" && !pathname.startsWith("/group/");
 
   const unauth = () => { window.location.assign("/login"); };
   const refetchCart = useCallback(async () => {

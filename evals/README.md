@@ -96,18 +96,18 @@ Outputs: `results/latest.json` (summary, per-intent checks, violations, ground t
 
 ## Results
 
-_Not yet run against a real model. Fill from `results/latest.md` after `npm run eval` with a real `OPENROUTER_API_KEY`._
+Latest full live run (from `results/latest.md`; single run, temperature 0.2, ~13 templates across cities):
 
 | Metric | Value |
 |---|---|
-| Model | TBD |
-| Date | TBD |
-| N | TBD |
-| Task success rate | TBD |
-| Constraint violations | TBD |
-| Avg tool calls | TBD |
-| Latency p50 / p95 / mean | TBD |
-| Cost per task | TBD |
+| Model | `google/gemini-3.5-flash-lite` |
+| Date | 2026-12-27 |
+| N | 40 intents (all) |
+| Task success rate | 100.0% (40/40) |
+| Constraint violations | 0 across 0 intents |
+| Avg tool calls | 2.25 |
+| Latency p50 / p95 / mean | 2.9s / 7.8s / 3.8s |
+| Cost per task | $0.0040 estimate ($0.1585 total; stream exposed no usage) |
 
 ## Langfuse (optional)
 

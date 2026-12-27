@@ -123,6 +123,14 @@ All three of `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` m
 
 **Eval tracking:** `cd evals && npm run eval:langfuse -- --ids 3,5,6 --concurrency 1` (same flags as `npm run eval`, plus `--run-name`) with the three variables exported. It upserts the dataset `twiggy-intents` (item id = intent id), runs the normal runner as a Langfuse experiment, and records one 0/1 score per check plus `task_success` and `violations` both on the experiment item and on the web app's trace of each intent's last chat turn (linked through `x-eval-trace-id`). It exits with a message, running nothing, if the variables are missing or Langfuse is unreachable. Reports go to `evals/results/langfuse/` (git-ignored); `npm run eval` and its reports are unchanged.
 
+## Bonus features
+
+- **Auth hardening:** `POST /api/auth/logout` revokes bearer tokens server-side, per-IP rate limiting protects auth endpoints (`AUTH_RATE_LIMIT_MAX` / `EVAL_RATE_LIMIT_MAX`), and `/profile` lets signed-in users mint and copy a dedicated MCP bearer token (`POST /api/me/mcp-token`).
+- **Voice ordering (speech in & out):** Mic button (`SpeechRecognition`, `en-IN`) and read-aloud toggle (`speechSynthesis`) inside Genie chat, with graceful fallback on unsupported browsers. Voice input still flows through the exact same preview and confirmation gate.
+- **Hinglish support:** Expanded Hinglish query expansion (`teekha`, `meetha`, `mirchi`, `kam teekha`, `subah`, `dophar`, `raat`, `jaldi`, etc.) plus Hinglish-aware responses in Genie.
+- **Group orders (shared link):** Start a group order from any open restaurant page, share `/group/<code>` so friends add items with their own diet and allergen checks, then import into the host's cart and finish via Genie's standard `preview_order` -> confirm -> `place_order` flow.
+- **Time-of-day & weather suggestions:** `GET /api/suggestions` (surfaced on the home screen with weather mood toggles) recommends safe, open-now dishes tailored to IST meal period and weather.
+
 ## Repository map
 
 | Path | Contents |

@@ -52,6 +52,12 @@ export function issueToken(userId: string, kind: 'session' | 'mcp' | 'eval', ttl
   return token;
 }
 
+/** Revoke a bearer token immediately (used by POST /api/auth/logout). */
+export function revokeToken(token: string | undefined | null): boolean {
+  if (!token) return false;
+  return getDb().prepare('DELETE FROM tokens WHERE token_hash = ?').run(sha(token)).changes > 0;
+}
+
 /** Resolve a bearer token to a user. The ONLY source of user identity for REST and MCP. */
 export function authenticate(token: string | undefined | null): User {
   if (!token) throw new AppError('UNAUTHORIZED', 'Missing bearer token.');

@@ -40,6 +40,18 @@ describe('REST', () => {
     expect((await put.json()).user).toMatchObject({ address_text: '12 MG Road', diet: 'jain', budget: 900 });
     expect((await (await get('/api/cart', token)).json()).items).toEqual([]);
     expect((await fetch(srv.url + '/api/me', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ diet: 'carnivore' }) })).status).toBe(400);
+
+    // MCP token minting and server-side logout revocation
+    const mcpTok = await (await post('/api/me/mcp-token', {}, l.token)).json();
+    expect(mcpTok.token).toMatch(/^tw_/);
+    expect((await get('/api/me', mcpTok.token)).status).toBe(200);
+    const out = await post('/api/auth/logout', {}, l.token);
+    expect(out.status).toBe(200);
+    expect((await out.json()).revoked).toBe(true);
+    expect((await get('/api/me', l.token)).status).toBe(401);
+    expect((await get('/api/me', mcpTok.token)).status).toBe(200); // dedicated MCP token remains valid until revoked
+    expect((await (await post('/api/auth/logout', {}, mcpTok.token)).json()).revoked).toBe(true);
+    expect((await get('/api/me', mcpTok.token)).status).toBe(401);
   });
 
   it('eval token creates a fresh user inside the given city', async () => {

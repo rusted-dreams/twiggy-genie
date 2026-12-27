@@ -17,7 +17,7 @@ import { StoreHeader } from "./store/StoreHeader";
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { isDesktop } = useGenie();
-  const withChat = pathname !== "/login";
+  const withChat = pathname !== "/login" && !pathname.startsWith("/group/");
   if (!withChat) return <div>{children}<GenieDock /></div>;
   return (
     <SearchProvider>

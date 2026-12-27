@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Minus, Square, X } from "lucide-react";
+import { ArrowUp, Mic, MicOff, Minus, Square, Volume2, VolumeX, X } from "lucide-react";
 import { REVIEW_ORDER_MESSAGE } from "@/lib/storefront";
 import { cn } from "@/lib/utils";
 import { STATE_LABELS, toolLabel } from "@/lib/agent-state";
@@ -20,10 +20,62 @@ export function ChatPanel({ docked }: { docked: boolean }) {
   const g = useGenie();
   const { messages, busy, agent, error, send, stop, minimized } = g;
   const [input, setInput] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(false);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const recRef = useRef<{ stop: () => void } | null>(null);
+  const spokenIdRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const wasBusy = useRef(false);
   const collapsed = !docked && minimized;
+
+  useEffect(() => {
+    const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+    setVoiceSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setTtsSupported(typeof window.speechSynthesis !== "undefined");
+    return () => { recRef.current?.stop(); if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel(); };
+  }, []);
+
+  // Optional speech-out (TTS): reads the newest completed assistant message aloud when the user toggled voice output on.
+  useEffect(() => {
+    if (!speakReplies || !ttsSupported || busy) return;
+    const lastMsg = messages[messages.length - 1];
+    if (!lastMsg || lastMsg.role !== "assistant" || spokenIdRef.current === lastMsg.id) return;
+    const text = (lastMsg.parts ?? []).map((p) => (p.type === "text" ? (p as { text: string }).text : "")).join(" ").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    spokenIdRef.current = lastMsg.id;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN";
+    window.speechSynthesis.speak(u);
+  }, [busy, messages, speakReplies, ttsSupported]);
+
+  function toggleVoice() {
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as { SpeechRecognition?: new () => { lang: string; interimResults: boolean; continuous: boolean; onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void }; webkitSpeechRecognition?: new () => { lang: string; interimResults: boolean; continuous: boolean; onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void } };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      const parts: string[] = [];
+      for (let i = 0; i < e.results.length; i++) parts.push(e.results[i][0].transcript);
+      setInput(parts.join(" ").trim());
+    };
+    rec.onend = () => { setListening(false); recRef.current = null; };
+    rec.onerror = () => { setListening(false); recRef.current = null; };
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
 
   useEffect(() => {
     if (docked) return;
@@ -53,6 +105,19 @@ export function ChatPanel({ docked }: { docked: boolean }) {
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1">
+          {ttsSupported && (
+            <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground hover:text-foreground"
+              aria-label={speakReplies ? "Mute voice replies" : "Read replies aloud"}
+              aria-pressed={speakReplies}
+              onClick={() => {
+                setSpeakReplies((v) => {
+                  if (v && typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
+                  return !v;
+                });
+              }}>
+              {speakReplies ? <Volume2 className="size-4 text-primary" /> : <VolumeX className="size-4" />}
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="h-9 rounded-full border-transparent bg-muted/60 px-4 text-sm text-muted-foreground hover:text-foreground" aria-label="New chat" disabled={busy || messages.length === 0} onClick={g.clearChat}>New chat</Button>
           {!docked && (
             <>
@@ -100,8 +165,14 @@ export function ChatPanel({ docked }: { docked: boolean }) {
               <Textarea ref={composer} value={input} rows={1} disabled={busy}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
-                placeholder={busy ? "Genie is working…" : "Ask Genie to order something…"} aria-label="Message Genie"
+                placeholder={listening ? "Listening…" : busy ? "Genie is working…" : "Ask Genie (English or Hinglish)…"} aria-label="Message Genie"
                 className="max-h-32 min-h-9 resize-none border-0 bg-transparent px-0 py-2 text-[15px] shadow-none [field-sizing:content] focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent" />
+              {voiceSupported && !busy && (
+                <Button type="button" size="icon-lg" variant={listening ? "destructive" : "ghost"} className="size-10 shrink-0 rounded-full"
+                  onClick={toggleVoice} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}>
+                  {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                </Button>
+              )}
               {busy ? (
                 <Button type="button" size="icon-lg" variant="outline" className="size-11 rounded-full" onClick={() => stop()} aria-label="Stop"><Square className="fill-current" /></Button>
               ) : (

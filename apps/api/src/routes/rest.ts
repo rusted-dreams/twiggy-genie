@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { authenticate, createEvalUser, issueToken, login, signup, updateProfile, type User } from '../services/auth.js';
+import { authenticate, createEvalUser, issueToken, login, revokeToken, signup, updateProfile, type User } from '../services/auth.js';
 import { orderBus, type OrderEvent } from '../services/bus.js';
 import { addToCart, cartView, clearCart, removeFromCart } from '../services/cart.js';
 import { discover, getMenu, searchRestaurants } from '../services/catalog.js';
@@ -10,7 +10,9 @@ import { setUserEnabled } from '../personalization/profile.js';
 import { FLAG_KEYS, flagsView, setFlag, type FlagKey } from '../personalization/flags.js';
 import { adminStats, userView } from '../personalization/stats.js';
 import { searchDishes } from '../search/searchDishes.js';
+import { createGroupOrder, getGroupOrder, addGroupItem, removeGroupItem, importGroupOrderToCart } from '../services/groupOrders.js';
 import { assertOrderOwned, cancelOrder, listOrders, orderView, preferences } from '../services/orders.js';
+import { contextualSuggestions } from '../services/suggestions.js';
 
 export const bearer = (req: Request): string | undefined => {
   const h = req.headers.authorization;
@@ -30,6 +32,29 @@ const optionalUser = (req: Request, _res: Response, next: NextFunction) => {
 };
 const me = (req: Request) => (req as Authed).user;
 
+/** Lightweight per-IP sliding-window limiter for auth endpoints. Disabled under test or DISABLE_RATE_LIMIT=1. */
+function rateLimit(keyPrefix: string, maxRequests: number, windowMs = 60_000) {
+  const buckets = new Map<string, number[]>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (process.env.NODE_ENV === 'test' || process.env.DISABLE_RATE_LIMIT === '1' || process.env.VITEST) return next();
+    const ip = (req.ip || req.socket.remoteAddress || 'unknown').trim();
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    const kept = (buckets.get(key) ?? []).filter((ts) => now - ts < windowMs);
+    if (kept.length >= maxRequests) {
+      res.setHeader('Retry-After', String(Math.ceil((kept[0] + windowMs - now) / 1000)));
+      res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment and try again.' } });
+      return;
+    }
+    kept.push(now);
+    buckets.set(key, kept);
+    if (buckets.size > 5000) {
+      for (const [k, v] of buckets) if (!v.length || now - v[v.length - 1] >= windowMs) buckets.delete(k);
+    }
+    next();
+  };
+}
+
 const flat = (q: Request['query']) => {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(q)) {
@@ -45,9 +70,12 @@ export function restRouter(): Router {
   const r = Router();
   r.get('/health', (_req, res) => { res.json({ ok: true }); });
 
-  r.post('/auth/signup', wrap(async (req, res) => { res.status(201).json(await signup(req.body)); }));
-  r.post('/auth/login', wrap(async (req, res) => { res.json(await login(req.body)); }));
-  r.post('/eval/token', wrap((req, res) => {
+  const authLimit = rateLimit('auth', Math.max(1, Number(process.env.AUTH_RATE_LIMIT_MAX ?? 30)));
+  const evalLimit = rateLimit('eval', Math.max(1, Number(process.env.EVAL_RATE_LIMIT_MAX ?? 300)));
+  r.post('/auth/signup', authLimit, wrap(async (req, res) => { res.status(201).json(await signup(req.body)); }));
+  r.post('/auth/login', authLimit, wrap(async (req, res) => { res.json(await login(req.body)); }));
+  r.post('/auth/logout', wrap((req, res) => { res.json({ ok: true, revoked: revokeToken(bearer(req)) }); }));
+  r.post('/eval/token', evalLimit, wrap((req, res) => {
     const { token, user } = createEvalUser(req.body);
     res.status(201).json({ token, user });
   }));
@@ -97,6 +125,27 @@ export function restRouter(): Router {
     res.json(await searchDishes(me(req), { ...rest, query: q.query ?? text, tags: list('tags'), exclude_dish_ids: list('exclude_dish_ids') }));
   }));
   r.get('/discover', requireUser, (req, res) => { res.json(discover(me(req))); });
+  r.get('/suggestions', requireUser, (req, res) => {
+    const hourRaw = typeof req.query.hour === 'string' && req.query.hour.trim() !== '' ? Number(req.query.hour) : undefined;
+    const limitRaw = typeof req.query.limit === 'string' && req.query.limit.trim() !== '' ? Number(req.query.limit) : undefined;
+    res.json(contextualSuggestions(me(req), { weather: req.query.weather, hour: hourRaw, limit: limitRaw }));
+  });
+
+  // Group orders (shared link; host imports into their cart and completes preview_order -> confirm -> place_order)
+  r.post('/group-orders', requireUser, (req, res) => { res.status(201).json(createGroupOrder(me(req), req.body)); });
+  r.get('/group-orders/:code', optionalUser, (req, res) => {
+    const allergens = typeof req.query.allergens === 'string' ? req.query.allergens.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+    const diet = typeof req.query.diet === 'string' ? req.query.diet : undefined;
+    res.json(getGroupOrder(String(req.params.code), { userId: me(req)?.id, diet, allergens }));
+  });
+  r.post('/group-orders/:code/items', (req, res) => { res.status(201).json(addGroupItem(String(req.params.code), req.body)); });
+  r.delete('/group-orders/:code/items/:itemId', optionalUser, (req, res) => {
+    const itemId = Number(req.params.itemId);
+    if (!Number.isInteger(itemId) || itemId <= 0) throw new AppError('VALIDATION_ERROR', 'Invalid item id.');
+    const participantName = typeof req.query.participant_name === 'string' ? req.query.participant_name : (typeof req.body?.participant_name === 'string' ? req.body.participant_name : undefined);
+    res.json(removeGroupItem(String(req.params.code), itemId, { userId: me(req)?.id, participantName }));
+  });
+  r.post('/group-orders/:code/import', requireUser, (req, res) => { res.json(importGroupOrderToCart(me(req), String(req.params.code))); });
   r.get('/orders', requireUser, (req, res) => { res.json({ orders: listOrders(me(req)) }); });
   r.get('/orders/:id', requireUser, (req, res) => { res.json({ order: orderView(me(req), String(req.params.id)) }); });
   r.post('/orders/:id/cancel', requireUser, (req, res) => { res.json({ order: cancelOrder(me(req), String(req.params.id)) }); });

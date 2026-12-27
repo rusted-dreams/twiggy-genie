@@ -1,9 +1,12 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, MapPin, Star } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Clock, MapPin, Star, Users } from "lucide-react";
+import { toast } from "sonner";
 import { priceBand, type Dish, type Restaurant } from "@/lib/storefront";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { DishGrid } from "./StoreHome";
 
@@ -24,9 +27,32 @@ export function groupMenu(dishes: Dish[]): { title: string; dishes: Dish[] }[] {
 }
 
 export function RestaurantMenu({ restaurant, dishes }: { restaurant: Restaurant; dishes: Dish[] }) {
+  const router = useRouter();
   const [vegOnly, setVegOnly] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
   const all = useMemo(() => dishes.map((d) => ({ ...d, restaurant_name: restaurant.name, restaurant_cuisine: restaurant.cuisine, restaurant_open: restaurant.is_open })), [dishes, restaurant]);
   const groups = useMemo(() => groupMenu(vegOnly ? all.filter((d) => d.veg_type === "veg") : all), [all, vegOnly]);
+
+  async function startGroupOrder() {
+    setGroupBusy(true);
+    try {
+      const r = await fetch("/api/group-orders", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ restaurant_id: restaurant.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.code) {
+        toast.error(data?.error?.message || "Could not start group order.");
+        return;
+      }
+      router.push(`/group/${data.code}`);
+    } catch {
+      toast.error("Could not reach the server.");
+    } finally {
+      setGroupBusy(false);
+    }
+  }
   return (
     <div className="bg-background pb-28">
       <main className="mx-auto w-full max-w-7xl space-y-6 px-4 pt-5">
@@ -47,9 +73,14 @@ export function RestaurantMenu({ restaurant, dishes }: { restaurant: Restaurant;
           {restaurant.description && <p className="max-w-3xl text-sm whitespace-pre-line text-muted-foreground" data-testid="restaurant-description">{restaurant.description}</p>}
           {!restaurant.is_open && <p className="text-sm font-medium text-destructive">This restaurant is closed right now. You can browse the menu but not order.</p>}
         </section>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Toggle pressed={vegOnly} onPressedChange={setVegOnly} variant="outline" aria-label="Veg only">Veg only</Toggle>
           <span className="text-xs text-muted-foreground">{all.length} dishes</span>
+          {restaurant.is_open && (
+            <Button type="button" variant="outline" size="sm" className="ml-auto rounded-full" disabled={groupBusy} onClick={startGroupOrder}>
+              <Users className="size-4" /> {groupBusy ? "Starting…" : "Start group order"}
+            </Button>
+          )}
         </div>
         {groups.length === 0 && <p className="rounded-2xl border border-dashed py-8 text-center text-sm text-muted-foreground">No dishes match.</p>}
         {groups.map((gr) => (

@@ -203,3 +203,25 @@ CREATE TABLE IF NOT EXISTS feature_flags (
   enabled INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- Group orders: friends add items from a shared link; host imports into their cart and uses preview_order -> confirm -> place_order.
+CREATE TABLE IF NOT EXISTS group_orders (
+  code TEXT PRIMARY KEY,
+  host_user_id TEXT NOT NULL REFERENCES users(id),
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id),
+  title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IMPORTED','CLOSED')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_code TEXT NOT NULL REFERENCES group_orders(code) ON DELETE CASCADE,
+  participant_name TEXT NOT NULL,
+  diet TEXT NOT NULL DEFAULT 'nonveg' CHECK (diet IN ('veg','jain','eggetarian','nonveg')),
+  allergens TEXT NOT NULL DEFAULT '[]',
+  dish_id TEXT NOT NULL REFERENCES dishes(id),
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_group_items_code ON group_order_items(group_code);

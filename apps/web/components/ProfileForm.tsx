@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, Copy, KeyRound } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -78,7 +78,86 @@ export function ProfileForm({ initial }: { initial: any }) {
           </CardContent>
         </Card>
         <PersonalizationCard />
+        <McpTokenCard />
       </div>
     </main>
+  );
+}
+
+function McpTokenCard() {
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState<"token" | "cmd" | null>(null);
+
+  async function generate() {
+    setBusy(true); setErr("");
+    try {
+      const res = await fetch("/api/me/mcp-token", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setErr(data?.error?.message || "Could not create MCP token.");
+        return;
+      }
+      setToken(String(data.token));
+    } catch {
+      setErr("Could not reach the server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy(text: string, kind: "token" | "cmd") {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      setErr("Clipboard permission denied. Select and copy manually.");
+    }
+  }
+
+  const cmd = token
+    ? `npx @modelcontextprotocol/inspector --cli <API_URL>/mcp --transport http --header "Authorization: Bearer ${token}" --method tools/list`
+    : "";
+
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="size-4 text-primary" /> Connect an AI assistant (MCP)</CardTitle>
+        <CardDescription>Generate a personal bearer token for Claude Desktop, Cursor, or MCP Inspector. Keep it private — it acts as your account.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={generate} disabled={busy}>
+            {busy ? "Generating…" : token ? "Generate new token" : "Generate MCP token"}
+          </Button>
+          <span className="text-xs text-muted-foreground">Valid for 7 days.</span>
+        </div>
+        {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
+        {token && (
+          <div className="space-y-3 rounded-xl border bg-muted/40 p-3">
+            <div className="space-y-1">
+              <Label htmlFor="mcp-token" className="text-xs">Bearer token</Label>
+              <div className="flex gap-2">
+                <Input id="mcp-token" readOnly value={token} className="font-mono text-xs" />
+                <Button type="button" variant="outline" size="icon" aria-label="Copy MCP token" onClick={() => copy(token, "token")}>
+                  {copied === "token" ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">MCP Inspector command</Label>
+              <div className="flex items-start gap-2">
+                <code className="block flex-1 overflow-x-auto rounded-md border bg-background p-2 font-mono text-[11px]">{cmd}</code>
+                <Button type="button" variant="outline" size="icon" aria-label="Copy MCP command" onClick={() => copy(cmd, "cmd")}>
+                  {copied === "cmd" ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
